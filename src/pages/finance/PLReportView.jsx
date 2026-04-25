@@ -1,159 +1,112 @@
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr']
+import { useEffect, useState } from 'react'
+import { supabase } from '../../lib/supabase'
 
-const REVENUE_DATA = [
-  { label: 'Consulting Revenue', values: [12000, 14500, 10200, 22000] },
-  { label: 'Software Development', values: [4500, 5200, 3800, 8500] },
-  { label: 'Retainer Fees', values: [2000, 2300, 1800, 4188] },
-]
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
-const EXPENSE_DATA = [
-  { label: 'Salaries & Wages', values: [9200, 9200, 9200, 9900] },
-  { label: 'Employee Benefits', values: [1800, 1800, 1800, 1900] },
-  { label: 'Office Rent', values: [4500, 4500, 4500, 4500] },
-  { label: 'Utilities', values: [950, 1100, 980, 1200] },
-  { label: 'Software & Tools', values: [1400, 1500, 1350, 1850] },
-  { label: 'Marketing & Ads', values: [800, 1200, 600, 1800] },
-  { label: 'Travel & Transport', values: [450, 700, 380, 1100] },
-  { label: 'Insurance', values: [900, 900, 900, 950] },
-  { label: 'Miscellaneous', values: [200, 300, 150, 350] },
-]
-
-function fmt(n) {
-  return `JOD ${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-}
-
-function fmtShort(n) {
-  return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+function fmt(n, currency = 'JOD') {
+  return `${currency} ${Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
 export default function PLReportView() {
-  const totalRevByMonth = MONTHS.map((_, mi) =>
-    REVENUE_DATA.reduce((s, r) => s + r.values[mi], 0)
-  )
-  const totalExpByMonth = MONTHS.map((_, mi) =>
-    EXPENSE_DATA.reduce((s, r) => s + r.values[mi], 0)
-  )
-  const netByMonth = MONTHS.map((_, mi) => totalRevByMonth[mi] - totalExpByMonth[mi])
+  const [year, setYear] = useState(new Date().getFullYear())
+  const [rows, setRows] = useState([])
+  const [loading, setLoading] = useState(true)
 
-  const totalRevenue = totalRevByMonth.reduce((s, v) => s + v, 0)
-  const totalExpenses = totalExpByMonth.reduce((s, v) => s + v, 0)
-  const totalNet = totalRevenue - totalExpenses
+  useEffect(() => { load() }, [year])
+
+  async function load() {
+    setLoading(true)
+    try {
+      const { data, error } = await supabase.rpc('get_finance_monthly', { p_year: year })
+      if (error) throw error
+      setRows(data || [])
+    } catch (err) {
+      console.error('P&L load failed', err)
+      setRows([])
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const currentMonth = new Date().getMonth() + 1
+  const shown = rows.slice(0, year === new Date().getFullYear() ? currentMonth : 12)
+
+  const totalRevenue = shown.reduce((s, r) => s + Number(r.revenue), 0)
+  const totalPayroll = shown.reduce((s, r) => s + Number(r.payroll), 0)
+  const totalExpenses = shown.reduce((s, r) => s + Number(r.expenses), 0)
+  const totalCosts = totalPayroll + totalExpenses
+  const totalNet = totalRevenue - totalCosts
 
   return (
     <div>
       <div className="flex justify-between items-start mb-7">
         <div>
-          <h1 className="text-2xl font-semibold text-p900 tracking-tight">Profit & Loss Report</h1>
-          <p className="text-sm text-g600 mt-1">Q1-Q2 2026 &middot; MAGS Group</p>
+          <h1 className="text-2xl font-semibold text-p900 tracking-tight">P&L Report</h1>
+          <p className="text-sm text-g600 mt-1">{year} &middot; {shown.length} month{shown.length !== 1 ? 's' : ''}</p>
         </div>
-        <div className="flex gap-2">
-          <button className="px-4 py-2 border-[1.5px] border-g200 rounded-xl text-sm font-medium text-g600 bg-white hover:border-p500 hover:text-p600 transition cursor-pointer">
-            Export PDF
-          </button>
-          <button className="px-4 py-2 border-[1.5px] border-g200 rounded-xl text-sm font-medium text-g600 bg-white hover:border-p500 hover:text-p600 transition cursor-pointer">
-            Export CSV
-          </button>
-        </div>
+        <select value={year} onChange={e => setYear(Number(e.target.value))} className="px-3 py-2 border-[1.5px] border-g200 rounded-lg text-sm outline-none focus:border-p400 bg-white cursor-pointer">
+          {[0, 1, 2].map(delta => {
+            const y = new Date().getFullYear() - delta
+            return <option key={y} value={y}>{y}</option>
+          })}
+        </select>
       </div>
 
-      {/* Summary Cards */}
       <div className="grid grid-cols-4 gap-4 mb-8">
         {[
-          { label: 'Total Revenue', value: fmt(totalRevenue), positive: true },
-          { label: 'Total Expenses', value: fmt(totalExpenses) },
-          { label: 'Net Profit', value: fmt(totalNet), positive: totalNet > 0 },
-          { label: 'Profit Margin', value: `${((totalNet / totalRevenue) * 100).toFixed(1)}%`, positive: totalNet > 0 },
+          { label: 'Revenue', value: fmt(totalRevenue) },
+          { label: 'Payroll', value: fmt(totalPayroll) },
+          { label: 'Expenses', value: fmt(totalExpenses) },
+          { label: 'Net', value: fmt(totalNet), color: totalNet >= 0 ? 'text-green-700' : 'text-red-700' },
         ].map((s, i) => (
           <div key={i} className="bg-white border-[1.5px] border-g100 rounded-2xl p-5">
             <div className="text-xs text-g400 font-medium uppercase tracking-wider mb-2">{s.label}</div>
-            <div className={`text-2xl font-bold tracking-tight ${s.positive ? 'text-green-700' : 'text-p900'}`}>{s.value}</div>
+            <div className={`text-2xl font-bold tracking-tight ${s.color || 'text-p900'}`}>{s.value}</div>
           </div>
         ))}
       </div>
 
-      {/* P&L Table */}
       <div className="bg-white border-[1.5px] border-g100 rounded-2xl overflow-hidden">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-g100 bg-g50">
-              <th className="text-left px-5 py-3.5 text-xs font-semibold text-g400 uppercase tracking-wider w-[300px]">Account</th>
-              {MONTHS.map(m => (
-                <th key={m} className="text-right px-4 py-3.5 text-xs font-semibold text-g400 uppercase tracking-wider">{m} 2026</th>
-              ))}
-              <th className="text-right px-5 py-3.5 text-xs font-semibold text-g400 uppercase tracking-wider">YTD Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            {/* Revenue Section */}
-            <tr className="bg-green-50/50">
-              <td className="px-5 py-3 font-bold text-green-800 text-xs uppercase tracking-wider" colSpan={MONTHS.length + 2}>Revenue</td>
-            </tr>
-            {REVENUE_DATA.map((row, i) => {
-              const rowTotal = row.values.reduce((s, v) => s + v, 0)
-              return (
-                <tr key={`rev-${i}`} className="border-b border-g100 hover:bg-g50/50 transition">
-                  <td className="px-5 py-3 text-p900 pl-8">{row.label}</td>
-                  {row.values.map((v, vi) => (
-                    <td key={vi} className="px-4 py-3 text-right text-p900">{fmtShort(v)}</td>
-                  ))}
-                  <td className="px-5 py-3 text-right font-semibold text-p900">{fmtShort(rowTotal)}</td>
-                </tr>
-              )
-            })}
-            <tr className="border-b-2 border-green-200 bg-green-50/30">
-              <td className="px-5 py-3 font-bold text-green-800">Total Revenue</td>
-              {totalRevByMonth.map((v, i) => (
-                <td key={i} className="px-4 py-3 text-right font-bold text-green-800">{fmtShort(v)}</td>
-              ))}
-              <td className="px-5 py-3 text-right font-bold text-green-800">{fmtShort(totalRevenue)}</td>
-            </tr>
-
-            {/* Spacer */}
-            <tr><td colSpan={MONTHS.length + 2} className="h-2" /></tr>
-
-            {/* Expenses Section */}
-            <tr className="bg-red-50/50">
-              <td className="px-5 py-3 font-bold text-red-800 text-xs uppercase tracking-wider" colSpan={MONTHS.length + 2}>Expenses</td>
-            </tr>
-            {EXPENSE_DATA.map((row, i) => {
-              const rowTotal = row.values.reduce((s, v) => s + v, 0)
-              return (
-                <tr key={`exp-${i}`} className="border-b border-g100 hover:bg-g50/50 transition">
-                  <td className="px-5 py-3 text-p900 pl-8">{row.label}</td>
-                  {row.values.map((v, vi) => (
-                    <td key={vi} className="px-4 py-3 text-right text-g600">{fmtShort(v)}</td>
-                  ))}
-                  <td className="px-5 py-3 text-right font-semibold text-g600">{fmtShort(rowTotal)}</td>
-                </tr>
-              )
-            })}
-            <tr className="border-b-2 border-red-200 bg-red-50/30">
-              <td className="px-5 py-3 font-bold text-red-800">Total Expenses</td>
-              {totalExpByMonth.map((v, i) => (
-                <td key={i} className="px-4 py-3 text-right font-bold text-red-800">{fmtShort(v)}</td>
-              ))}
-              <td className="px-5 py-3 text-right font-bold text-red-800">{fmtShort(totalExpenses)}</td>
-            </tr>
-
-            {/* Spacer */}
-            <tr><td colSpan={MONTHS.length + 2} className="h-2" /></tr>
-          </tbody>
-
-          {/* Net Profit */}
-          <tfoot>
-            <tr className="bg-p50 border-t-2 border-p300">
-              <td className="px-5 py-4 font-bold text-p900 text-base">Net Profit / (Loss)</td>
-              {netByMonth.map((v, i) => (
-                <td key={i} className={`px-4 py-4 text-right font-bold text-base ${v >= 0 ? 'text-green-700' : 'text-red-700'}`}>
-                  {v >= 0 ? '' : '('}{fmtShort(Math.abs(v))}{v >= 0 ? '' : ')'}
-                </td>
-              ))}
-              <td className={`px-5 py-4 text-right font-bold text-base ${totalNet >= 0 ? 'text-green-700' : 'text-red-700'}`}>
-                {totalNet >= 0 ? '' : '('}{fmtShort(Math.abs(totalNet))}{totalNet >= 0 ? '' : ')'}
-              </td>
-            </tr>
-          </tfoot>
-        </table>
+        {loading ? (
+          <div className="p-8 text-center text-sm text-g400">Loading...</div>
+        ) : (
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-g100 bg-g50">
+                <th className="text-left px-5 py-3.5 text-xs font-semibold text-g400 uppercase tracking-wider">Line Item</th>
+                {shown.map(r => (
+                  <th key={r.month} className="text-right px-4 py-3.5 text-xs font-semibold text-g400 uppercase tracking-wider">{MONTH_NAMES[r.month - 1]}</th>
+                ))}
+                <th className="text-right px-4 py-3.5 text-xs font-semibold text-p600 uppercase tracking-wider">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr className="bg-green-50/30">
+                <td className="px-5 py-3 font-semibold text-p900">Revenue</td>
+                {shown.map(r => <td key={r.month} className="px-4 py-3 text-right text-p900">{fmt(r.revenue)}</td>)}
+                <td className="px-4 py-3 text-right font-bold text-green-700">{fmt(totalRevenue)}</td>
+              </tr>
+              <tr>
+                <td className="px-5 py-3 font-semibold text-p900">Payroll</td>
+                {shown.map(r => <td key={r.month} className="px-4 py-3 text-right text-g600">{fmt(r.payroll)}</td>)}
+                <td className="px-4 py-3 text-right font-bold text-g700">{fmt(totalPayroll)}</td>
+              </tr>
+              <tr>
+                <td className="px-5 py-3 font-semibold text-p900">Other Expenses</td>
+                {shown.map(r => <td key={r.month} className="px-4 py-3 text-right text-g600">{fmt(r.expenses)}</td>)}
+                <td className="px-4 py-3 text-right font-bold text-g700">{fmt(totalExpenses)}</td>
+              </tr>
+              <tr className="border-t-2 border-p200 bg-p50/50">
+                <td className="px-5 py-4 font-bold text-p900">Net</td>
+                {shown.map(r => {
+                  const net = Number(r.revenue) - Number(r.payroll) - Number(r.expenses)
+                  return <td key={r.month} className={`px-4 py-4 text-right font-semibold ${net >= 0 ? 'text-green-700' : 'text-red-700'}`}>{fmt(net)}</td>
+                })}
+                <td className={`px-4 py-4 text-right font-bold ${totalNet >= 0 ? 'text-green-700' : 'text-red-700'}`}>{fmt(totalNet)}</td>
+              </tr>
+            </tbody>
+          </table>
+        )}
       </div>
     </div>
   )

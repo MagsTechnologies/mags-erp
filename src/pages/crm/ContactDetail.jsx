@@ -15,18 +15,6 @@ const STAGE_COLORS = {
   'Closed Lost': '#DC2626',
 }
 
-const DEMO_NOTES = [
-  { id: 'dn-1', text: 'Initial discovery call completed. Client interested in enterprise plan.', created_at: '2026-04-14T10:30:00Z' },
-  { id: 'dn-2', text: 'Sent follow-up email with pricing deck attached.', created_at: '2026-04-10T14:00:00Z' },
-  { id: 'dn-3', text: 'First contact via LinkedIn. Expressed interest in automation solutions.', created_at: '2026-03-28T09:00:00Z' },
-]
-
-const DEMO_ACTIVITIES = [
-  { id: 'da-1', type: 'call', description: 'Phone call - 15 min discussion on requirements', created_at: '2026-04-14T10:30:00Z' },
-  { id: 'da-2', type: 'email', description: 'Sent pricing proposal via email', created_at: '2026-04-12T11:00:00Z' },
-  { id: 'da-3', type: 'meeting', description: 'In-person meeting at client office', created_at: '2026-04-08T09:15:00Z' },
-  { id: 'da-4', type: 'note', description: 'Updated contact stage to Qualified', created_at: '2026-04-05T16:45:00Z' },
-]
 
 function StageBadge({ stage }) {
   const color = STAGE_COLORS[stage] || '#6B7280'
@@ -91,7 +79,6 @@ export default function ContactDetail() {
   const navigate = useNavigate()
   const location = useLocation()
   const passedContact = location.state?.contact
-  const passedIsDemo = location.state?.isDemo
 
   const [contact, setContact] = useState(passedContact || null)
   const [notes, setNotes] = useState([])
@@ -100,87 +87,56 @@ export default function ContactDetail() {
   const [activeTab, setActiveTab] = useState('overview')
   const [showNoteModal, setShowNoteModal] = useState(false)
   const [showEditModal, setShowEditModal] = useState(false)
-  const [isDemo, setIsDemo] = useState(passedIsDemo ?? false)
+  const [showActivityModal, setShowActivityModal] = useState(false)
+  const [activityForm, setActivityForm] = useState({ activity_type: 'call', subject: '', description: '' })
 
   useEffect(() => {
-    if (!passedContact) {
-      loadContact()
-    } else {
-      loadRelatedData(passedContact.id, passedIsDemo)
-    }
+    if (!passedContact) loadContact()
+    else loadRelatedData(passedContact.id)
   }, [id])
 
   async function loadContact() {
     setLoading(true)
     try {
-      const { data, error } = await supabase
-        .from('crm_contacts')
-        .select('*')
-        .eq('id', id)
-        .single()
-
+      const { data, error } = await supabase.from('crm_contacts').select('*').eq('id', id).single()
       if (error) throw error
       if (data) {
         setContact(data)
-        setIsDemo(false)
-        await loadRelatedData(data.id, false)
+        await loadRelatedData(data.id)
       }
-    } catch {
-      setIsDemo(true)
-      setNotes(DEMO_NOTES)
-      setActivities(DEMO_ACTIVITIES)
-    }
+    } catch {}
     setLoading(false)
   }
 
-  async function loadRelatedData(contactId, demo) {
-    if (demo || String(contactId).startsWith('demo-')) {
-      setNotes(DEMO_NOTES)
-      setActivities(DEMO_ACTIVITIES)
-      setIsDemo(true)
-      return
-    }
-
+  async function loadRelatedData(contactId) {
     try {
       const [notesRes, activitiesRes] = await Promise.all([
         supabase.from('crm_notes').select('*').eq('contact_id', contactId).order('created_at', { ascending: false }),
         supabase.from('crm_activities').select('*').eq('contact_id', contactId).order('created_at', { ascending: false }),
       ])
-
-      if (notesRes.data) setNotes(notesRes.data)
-      if (activitiesRes.data) setActivities(activitiesRes.data)
+      setNotes(notesRes.data || [])
+      setActivities(activitiesRes.data || [])
     } catch {
-      setNotes(DEMO_NOTES)
-      setActivities(DEMO_ACTIVITIES)
+      setNotes([]); setActivities([])
     }
   }
 
-  async function handleLogActivity() {
-    const type = prompt('Activity type (call, email, meeting, note):')
-    if (!type) return
-    const description = prompt('Description:')
-    if (!description) return
-
-    if (isDemo) {
-      setActivities(prev => [{
-        id: 'da-' + Date.now(),
-        type: type.toLowerCase(),
-        description,
-        created_at: new Date().toISOString(),
-      }, ...prev])
-      return
-    }
-
+  async function submitActivity() {
+    if (!activityForm.subject.trim()) return
     try {
       const { error } = await supabase.from('crm_activities').insert({
         contact_id: contact.id,
-        type: type.toLowerCase(),
-        description,
+        activity_type: activityForm.activity_type,
+        subject: activityForm.subject.trim(),
+        description: activityForm.description.trim() || null,
       })
       if (error) throw error
-      await loadRelatedData(contact.id, false)
+      setShowActivityModal(false)
+      setActivityForm({ activity_type: 'call', subject: '', description: '' })
+      await loadRelatedData(contact.id)
     } catch (err) {
       console.error('Failed to log activity:', err)
+      alert(err.message || 'Failed to log activity')
     }
   }
 
@@ -219,11 +175,6 @@ export default function ContactDetail() {
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M10 12L6 8l4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
           Back to CRM
         </button>
-        {isDemo && (
-          <span className="text-xs bg-p100 text-p600 px-2.5 py-0.5 rounded-full font-medium">
-            Demo Data
-          </span>
-        )}
       </div>
 
       {/* Header */}
@@ -258,7 +209,7 @@ export default function ContactDetail() {
               Add Note
             </button>
             <button
-              onClick={handleLogActivity}
+              onClick={() => setShowActivityModal(true)}
               className="px-4 py-2 border-[1.5px] border-p500 text-p600 rounded-xl text-sm font-medium hover:bg-p50 transition cursor-pointer"
             >
               Log Activity
@@ -333,7 +284,7 @@ export default function ContactDetail() {
                   </div>
                 ) : notes.map(note => (
                   <div key={note.id} className="bg-white border-[1.5px] border-g100 rounded-xl p-4 hover:border-p300 transition">
-                    <p className="text-sm text-p900 leading-relaxed">{note.text}</p>
+                    <p className="text-sm text-p900 leading-relaxed">{note.body || note.text}</p>
                     <p className="text-xs text-g400 mt-2">{formatDateTime(note.created_at)}</p>
                   </div>
                 ))}
@@ -350,13 +301,14 @@ export default function ContactDetail() {
                   </div>
                 ) : activities.map(activity => (
                   <div key={activity.id} className="bg-white border-[1.5px] border-g100 rounded-xl p-4 hover:border-p300 transition flex items-start gap-3">
-                    <ActivityIcon type={activity.type} />
+                    <ActivityIcon type={activity.activity_type || activity.type} />
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 mb-0.5">
-                        <span className="text-xs font-semibold text-p700 uppercase">{activity.type}</span>
+                        <span className="text-xs font-semibold text-p700 uppercase">{activity.activity_type || activity.type}</span>
                         <span className="text-xs text-g400">{formatDateTime(activity.created_at)}</span>
                       </div>
-                      <p className="text-sm text-p900">{activity.description}</p>
+                      <p className="text-sm text-p900 font-medium">{activity.subject || activity.description}</p>
+                      {activity.subject && activity.description && <p className="text-xs text-g600 mt-1">{activity.description}</p>}
                     </div>
                   </div>
                 ))}
@@ -370,15 +322,11 @@ export default function ContactDetail() {
       {showNoteModal && (
         <AddNoteModal
           contactId={contact.id}
-          isDemo={isDemo}
           onClose={() => setShowNoteModal(false)}
           onSaved={(newNote) => {
             setShowNoteModal(false)
-            if (newNote) {
-              setNotes(prev => [newNote, ...prev])
-            } else {
-              loadRelatedData(contact.id, isDemo)
-            }
+            if (newNote) setNotes(prev => [newNote, ...prev])
+            else loadRelatedData(contact.id)
           }}
         />
       )}
@@ -392,6 +340,34 @@ export default function ContactDetail() {
             if (updated) setContact(updated)
           }}
         />
+      )}
+
+      {showActivityModal && (
+        <div className="fixed inset-0 bg-p900/40 z-50 flex items-center justify-center p-4" onClick={() => setShowActivityModal(false)}>
+          <div className="bg-white rounded-2xl p-6 w-full max-w-md shadow-2xl" onClick={e => e.stopPropagation()}>
+            <h2 className="text-lg font-semibold text-p900 mb-4">Log Activity</h2>
+            <div className="flex flex-col gap-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-g400 uppercase tracking-wider mb-1.5">Type</label>
+                <select value={activityForm.activity_type} onChange={e => setActivityForm(f => ({ ...f, activity_type: e.target.value }))} className="w-full px-3 py-2 border-[1.5px] border-g200 rounded-lg text-sm outline-none focus:border-p400 text-p900 bg-white">
+                  {['call', 'email', 'meeting', 'note', 'task', 'follow_up'].map(t => <option key={t} value={t}>{t.replace('_', ' ')}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-g400 uppercase tracking-wider mb-1.5">Subject</label>
+                <input value={activityForm.subject} onChange={e => setActivityForm(f => ({ ...f, subject: e.target.value }))} className="w-full px-3 py-2 border-[1.5px] border-g200 rounded-lg text-sm outline-none focus:border-p400 text-p900" />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-g400 uppercase tracking-wider mb-1.5">Description</label>
+                <textarea value={activityForm.description} onChange={e => setActivityForm(f => ({ ...f, description: e.target.value }))} rows={3} className="w-full px-3 py-2 border-[1.5px] border-g200 rounded-lg text-sm outline-none focus:border-p400 text-p900 resize-none" />
+              </div>
+            </div>
+            <div className="flex gap-2.5 justify-end mt-5">
+              <button onClick={() => setShowActivityModal(false)} className="px-5 py-2.5 border-[1.5px] border-g200 bg-white rounded-lg text-sm text-g600 cursor-pointer hover:border-p300">Cancel</button>
+              <button onClick={submitActivity} disabled={!activityForm.subject.trim()} className="px-5 py-2.5 bg-p600 text-white rounded-lg text-sm font-medium cursor-pointer hover:bg-p700 disabled:opacity-50">Log</button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   )

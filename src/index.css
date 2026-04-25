@@ -1,32 +1,76 @@
 @import "tailwindcss";
 
 @theme {
-  --color-p50: #F5F0FC;
-  --color-p100: #EDE5F8;
-  --color-p300: #C4A0F0;
-  --color-p400: #9B5CE3;
-  --color-p500: #7B35D4;
-  --color-p600: #6B2FCC;
-  --color-p700: #5523A8;
-  --color-p800: #3A1A80;
-  --color-p900: #1E0D4E;
+  /* MAGS brand purple — primary scale */
+  --color-p50:  #F5EFFA;
+  --color-p100: #EFE6F8;
+  --color-p200: #DBC8EC;
+  --color-p300: #C2A4DD;
+  --color-p400: #A77BCC;
+  --color-p500: #8E58BE;
+  --color-p600: #7B3FB8;   /* MAGS primary */
+  --color-p700: #5E2F8C;
+  --color-p800: #46256B;
+  --color-p900: #2F1A47;
 
-  --color-g50: #F8F7FC;
-  --color-g100: #EDEBF5;
-  --color-g200: #D9D5E8;
-  --color-g400: #9B97B0;
-  --color-g600: #5C5875;
-  --color-g800: #2D2840;
+  /* Soft purple-tinted neutrals (matching mags-group.com) */
+  --color-g50:  #F4F0F8;
+  --color-g100: #EDE7F2;
+  --color-g200: #DBD3E5;
+  --color-g300: #C2B9CF;
+  --color-g400: #9A92AE;
+  --color-g500: #777088;
+  --color-g600: #5C5C70;
+  --color-g700: #3F3F52;
+  --color-g800: #2A2A36;
+  --color-g900: #212129;
 
-  --font-sans: 'Outfit', sans-serif;
+  /* Accents */
+  --color-sapphire: #1A88E0;
+  --color-amethyst: #A65EC9;
+  --color-success:  #2BB573;
+  --color-warning:  #F2A93B;
+  --color-danger:   #E63946;
+
+  /* Brand gradients */
+  --gradient-primary: linear-gradient(135deg, #7B3FB8 0%, #A65EC9 100%);
+  --gradient-hero:    linear-gradient(135deg, #F5EFFA 0%, #EFE6F8 50%, #F0E8F8 100%);
+
+  --font-sans: 'Google Sans', 'Outfit', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
 }
 
 @layer base {
   body {
     font-family: var(--font-sans);
-    background: var(--color-p50);
-    color: var(--color-p900);
+    background:
+      radial-gradient(1200px 600px at 0% -10%, rgba(123,63,184,0.07), transparent 60%),
+      radial-gradient(1000px 500px at 100% 0%, rgba(26,136,224,0.05), transparent 55%),
+      var(--color-g50);
+    background-attachment: fixed;
+    color: var(--color-g900);
     min-height: 100vh;
     margin: 0;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* Selection highlight uses brand purple */
+  ::selection {
+    background: rgba(123, 63, 184, 0.18);
+    color: var(--color-g900);
+  }
+
+  /* Scrollbar polish (WebKit) */
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(123, 63, 184, 0.18);
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(123, 63, 184, 0.32);
+    background-clip: padding-box;
   }
 }

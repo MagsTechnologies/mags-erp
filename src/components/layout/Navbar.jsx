@@ -1,61 +1,118 @@
+import { useState } from 'react'
+import { NavLink, useNavigate } from 'react-router-dom'
 import { useAuthStore } from '../../store/authStore'
-import { NavLink } from 'react-router-dom'
+import {
+  AppBar, Toolbar, Box, Button, IconButton, Avatar,
+  Menu, MenuItem, ListItemIcon, Divider, Tooltip, Typography,
+} from '@mui/material'
+import SearchIcon from '@mui/icons-material/Search'
+import NotificationsNoneIcon from '@mui/icons-material/NotificationsNone'
+import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined'
+import LogoutIcon from '@mui/icons-material/Logout'
+import PersonOutlineOutlinedIcon from '@mui/icons-material/PersonOutlineOutlined'
 
 const NAV_ITEMS = [
+  { to: '/home', label: 'Home' },
   { to: '/hr', label: 'HR' },
   { to: '/projects', label: 'Projects' },
   { to: '/crm', label: 'CRM' },
   { to: '/finance', label: 'Finance' },
   { to: '/billing', label: 'Billing' },
-  { to: '/whiteboard', label: 'Whiteboard' },
-  { to: '/sharely', label: 'Sharely' },
   { to: '/admin', label: 'Admin' },
 ]
 
 export default function Navbar() {
   const { profile, signOut, getInitials } = useAuthStore()
+  const navigate = useNavigate()
+  const [userMenuAnchor, setUserMenuAnchor] = useState(null)
 
   return (
-    <nav className="bg-white border-b border-g100 px-8 h-16 flex items-center justify-between sticky top-0 z-50">
-      <div className="flex items-center gap-10">
-        <div className="flex items-center gap-1.5">
-          <span className="text-xl font-bold text-p600 tracking-tight">MAGS</span>
-          <span className="text-[10px] text-p400 align-super">&trade;</span>
-          <span className="text-[10px] bg-p100 text-p600 px-1.5 py-0.5 rounded-full font-medium ml-1">Employee Portal</span>
-        </div>
-        <div className="flex gap-1">
+    <AppBar position="sticky" sx={{ zIndex: 1100 }}>
+      <Toolbar variant="dense" sx={{ minHeight: 48, px: 2, gap: 0.5 }}>
+        <Box
+          onClick={() => navigate('/home')}
+          sx={{ mx: 1, cursor: 'pointer', display: 'flex', alignItems: 'center' }}
+        >
+          <Box
+            component="img"
+            src="/mags-logo.png"
+            alt="MAGS"
+            sx={{ height: 24, display: 'block' }}
+          />
+        </Box>
+
+        <Box sx={{ display: 'flex', gap: 0.25, ml: 1 }}>
           {NAV_ITEMS.map(item => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              className={({ isActive }) =>
-                `px-3.5 py-1.5 text-sm rounded-lg transition cursor-pointer ${
-                  isActive
-                    ? 'text-p600 bg-p100 font-medium'
-                    : 'text-g600 hover:text-p900 hover:bg-g50'
-                }`
-              }
-            >
-              {item.label}
+            <NavLink key={item.to} to={item.to} style={{ textDecoration: 'none' }}>
+              {({ isActive }) => (
+                <Button
+                  size="small"
+                  disableRipple
+                  sx={{
+                    color: isActive ? 'primary.main' : 'text.secondary',
+                    fontWeight: isActive ? 600 : 500,
+                    px: 1.5,
+                    position: 'relative',
+                    borderRadius: 0,
+                    borderBottom: '2px solid',
+                    borderBottomColor: isActive ? 'primary.main' : 'transparent',
+                    '&:hover': { background: 'rgba(123,63,184,0.06)', color: 'primary.main' },
+                  }}
+                >
+                  {item.label}
+                </Button>
+              )}
             </NavLink>
           ))}
-        </div>
-      </div>
+        </Box>
 
-      <div className="flex items-center gap-3">
-        <div className="flex items-center gap-2.5 px-3 py-1 border-[1.5px] border-g200 rounded-full cursor-pointer hover:border-p300 transition">
-          <div className="w-8 h-8 rounded-full bg-p600 text-white flex items-center justify-center text-xs font-semibold">
+        <Box sx={{ flexGrow: 1 }} />
+
+        <Tooltip title="Search">
+          <IconButton size="small" sx={{ color: 'text.secondary' }}>
+            <SearchIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
+        <Tooltip title="Notifications">
+          <IconButton size="small" sx={{ color: 'text.secondary' }}>
+            <NotificationsNoneIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
+        <Tooltip title="Settings">
+          <IconButton size="small" onClick={() => navigate('/admin/settings')} sx={{ color: 'text.secondary' }}>
+            <SettingsOutlinedIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
+
+        <IconButton size="small" onClick={(e) => setUserMenuAnchor(e.currentTarget)} sx={{ ml: 0.5 }}>
+          <Avatar sx={{ width: 28, height: 28, fontSize: '0.75rem', fontWeight: 600, bgcolor: 'primary.main' }}>
             {getInitials()}
-          </div>
-          <span className="text-sm font-medium text-p900">{profile?.name || 'User'}</span>
-        </div>
-        <button
-          onClick={signOut}
-          className="px-4 py-1.5 border-[1.5px] border-g200 rounded-lg bg-white text-sm font-medium text-g600 hover:border-p300 hover:text-p600 transition cursor-pointer"
+          </Avatar>
+        </IconButton>
+
+        <Menu
+          anchorEl={userMenuAnchor}
+          open={Boolean(userMenuAnchor)}
+          onClose={() => setUserMenuAnchor(null)}
+          transformOrigin={{ horizontal: 'right', vertical: 'top' }}
+          anchorOrigin={{ horizontal: 'right', vertical: 'bottom' }}
+          slotProps={{ paper: { sx: { mt: 0.5, minWidth: 240, border: '1px solid', borderColor: 'divider' } } }}
         >
-          Sign out
-        </button>
-      </div>
-    </nav>
+          <Box sx={{ px: 2, py: 1.5 }}>
+            <Typography variant="subtitle2">{profile?.name || profile?.first_name || 'User'}</Typography>
+            <Typography variant="caption" color="text.secondary">{profile?.email || ''}</Typography>
+          </Box>
+          <Divider />
+          <MenuItem onClick={() => { setUserMenuAnchor(null); navigate('/home') }}>
+            <ListItemIcon><PersonOutlineOutlinedIcon fontSize="small" /></ListItemIcon>
+            My portal
+          </MenuItem>
+          <MenuItem onClick={() => { setUserMenuAnchor(null); signOut() }}>
+            <ListItemIcon><LogoutIcon fontSize="small" /></ListItemIcon>
+            Sign out
+          </MenuItem>
+        </Menu>
+      </Toolbar>
+    </AppBar>
   )
 }
