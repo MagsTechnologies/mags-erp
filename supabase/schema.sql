@@ -777,7 +777,7 @@ CREATE TABLE IF NOT EXISTS announcement_reads (
 );
 
 -- ---------------------------------------------------------------------------
--- 10. FILE MANAGER (Sharely)
+-- 10. FILE MANAGER
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS files (
   id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -1145,24 +1145,37 @@ CREATE TRIGGER trg_update_invoice_payment
   FOR EACH ROW EXECUTE FUNCTION update_invoice_payment();
 
 -- Function: auto-create profile on auth.users insert
-CREATE OR REPLACE FUNCTION handle_new_user()
-RETURNS TRIGGER AS $$
+-- Notes:
+--   SET search_path = public  → required so the function resolves `profiles`
+--                               under the auth admin's restricted search_path
+--   ON CONFLICT DO NOTHING    → idempotent (manual profile inserts won't dup)
+--   EXCEPTION WHEN OTHERS     → never block auth on profile errors
+CREATE OR REPLACE FUNCTION public.handle_new_user()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
 BEGIN
-  INSERT INTO profiles (id, email, full_name)
+  INSERT INTO public.profiles (id, email, full_name)
   VALUES (
     NEW.id,
     NEW.email,
     COALESCE(NEW.raw_user_meta_data->>'full_name', NEW.email)
-  );
+  )
+  ON CONFLICT (id) DO NOTHING;
+  RETURN NEW;
+EXCEPTION WHEN OTHERS THEN
+  RAISE WARNING 'handle_new_user failed: %', SQLERRM;
   RETURN NEW;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$;
 
 -- Trigger on auth.users (Supabase built-in)
 DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
 CREATE TRIGGER on_auth_user_created
   AFTER INSERT ON auth.users
-  FOR EACH ROW EXECUTE FUNCTION handle_new_user();
+  FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
 
 -- ===========================================================================
 -- 15. SEED DATA
@@ -1264,32 +1277,32 @@ ON CONFLICT (employee_id, leave_type, year) DO NOTHING;
 -- 15e. Projects (3 projects with kanban boards)
 -- ---------------------------------------------------------------------------
 INSERT INTO projects (id, name, code, description, status, owner_id, start_date, target_end_date, budget, color) VALUES
-  ('p0000000-0000-0000-0000-000000000001', 'MAGS Internal Portal',  'MAGS',  'Internal ERP and employee portal for MAGS Advisory Group',                 'active', 'e0000000-0000-0000-0000-000000000002', '2025-09-01', '2026-06-30', 50000.000, '#4F46E5'),
-  ('p0000000-0000-0000-0000-000000000002', 'ZLEND Platform',        'ZLEND', 'Fintech lending platform development for ZLEND',                           'active', 'e0000000-0000-0000-0000-000000000002', '2025-06-01', '2026-12-31', 120000.000, '#059669'),
-  ('p0000000-0000-0000-0000-000000000003', 'BCG Consulting Project','BCG',   'Strategic consulting engagement with BCG partnership',                      'active', 'e0000000-0000-0000-0000-000000000003', '2026-01-15', '2026-09-30', 85000.000, '#DC2626')
+  ('b0000000-0000-0000-0000-000000000001', 'MAGS Internal Portal',  'MAGS',  'Internal ERP and employee portal for MAGS Advisory Group',                 'active', 'e0000000-0000-0000-0000-000000000002', '2025-09-01', '2026-06-30', 50000.000, '#4F46E5'),
+  ('b0000000-0000-0000-0000-000000000002', 'ZLEND Platform',        'ZLEND', 'Fintech lending platform development for ZLEND',                           'active', 'e0000000-0000-0000-0000-000000000002', '2025-06-01', '2026-12-31', 120000.000, '#059669'),
+  ('b0000000-0000-0000-0000-000000000003', 'BCG Consulting Project','BCG',   'Strategic consulting engagement with BCG partnership',                      'active', 'e0000000-0000-0000-0000-000000000003', '2026-01-15', '2026-09-30', 85000.000, '#DC2626')
 ON CONFLICT (code) DO NOTHING;
 
 -- Project members
 INSERT INTO project_members (project_id, employee_id, role) VALUES
   -- MAGS project
-  ('p0000000-0000-0000-0000-000000000001', 'e0000000-0000-0000-0000-000000000002', 'owner'),
-  ('p0000000-0000-0000-0000-000000000001', 'e0000000-0000-0000-0000-000000000006', 'manager'),
-  ('p0000000-0000-0000-0000-000000000001', 'e0000000-0000-0000-0000-000000000007', 'member'),
-  ('p0000000-0000-0000-0000-000000000001', 'e0000000-0000-0000-0000-000000000008', 'member'),
-  ('p0000000-0000-0000-0000-000000000001', 'e0000000-0000-0000-0000-000000000009', 'member'),
+  ('b0000000-0000-0000-0000-000000000001', 'e0000000-0000-0000-0000-000000000002', 'owner'),
+  ('b0000000-0000-0000-0000-000000000001', 'e0000000-0000-0000-0000-000000000006', 'manager'),
+  ('b0000000-0000-0000-0000-000000000001', 'e0000000-0000-0000-0000-000000000007', 'member'),
+  ('b0000000-0000-0000-0000-000000000001', 'e0000000-0000-0000-0000-000000000008', 'member'),
+  ('b0000000-0000-0000-0000-000000000001', 'e0000000-0000-0000-0000-000000000009', 'member'),
   -- ZLEND project
-  ('p0000000-0000-0000-0000-000000000002', 'e0000000-0000-0000-0000-000000000002', 'owner'),
-  ('p0000000-0000-0000-0000-000000000002', 'e0000000-0000-0000-0000-000000000006', 'manager'),
-  ('p0000000-0000-0000-0000-000000000002', 'e0000000-0000-0000-0000-000000000008', 'member'),
-  ('p0000000-0000-0000-0000-000000000002', 'e0000000-0000-0000-0000-000000000009', 'member'),
-  ('p0000000-0000-0000-0000-000000000002', 'e0000000-0000-0000-0000-000000000010', 'member'),
+  ('b0000000-0000-0000-0000-000000000002', 'e0000000-0000-0000-0000-000000000002', 'owner'),
+  ('b0000000-0000-0000-0000-000000000002', 'e0000000-0000-0000-0000-000000000006', 'manager'),
+  ('b0000000-0000-0000-0000-000000000002', 'e0000000-0000-0000-0000-000000000008', 'member'),
+  ('b0000000-0000-0000-0000-000000000002', 'e0000000-0000-0000-0000-000000000009', 'member'),
+  ('b0000000-0000-0000-0000-000000000002', 'e0000000-0000-0000-0000-000000000010', 'member'),
   -- BCG project
-  ('p0000000-0000-0000-0000-000000000003', 'e0000000-0000-0000-0000-000000000003', 'owner'),
-  ('p0000000-0000-0000-0000-000000000003', 'e0000000-0000-0000-0000-000000000010', 'manager'),
-  ('p0000000-0000-0000-0000-000000000003', 'e0000000-0000-0000-0000-000000000011', 'member'),
-  ('p0000000-0000-0000-0000-000000000003', 'e0000000-0000-0000-0000-000000000012', 'member'),
-  ('p0000000-0000-0000-0000-000000000003', 'e0000000-0000-0000-0000-000000000013', 'member'),
-  ('p0000000-0000-0000-0000-000000000003', 'e0000000-0000-0000-0000-000000000014', 'member')
+  ('b0000000-0000-0000-0000-000000000003', 'e0000000-0000-0000-0000-000000000003', 'owner'),
+  ('b0000000-0000-0000-0000-000000000003', 'e0000000-0000-0000-0000-000000000010', 'manager'),
+  ('b0000000-0000-0000-0000-000000000003', 'e0000000-0000-0000-0000-000000000011', 'member'),
+  ('b0000000-0000-0000-0000-000000000003', 'e0000000-0000-0000-0000-000000000012', 'member'),
+  ('b0000000-0000-0000-0000-000000000003', 'e0000000-0000-0000-0000-000000000013', 'member'),
+  ('b0000000-0000-0000-0000-000000000003', 'e0000000-0000-0000-0000-000000000014', 'member')
 ON CONFLICT (project_id, employee_id) DO NOTHING;
 
 -- ---------------------------------------------------------------------------
@@ -1298,65 +1311,65 @@ ON CONFLICT (project_id, employee_id) DO NOTHING;
 
 -- MAGS project columns
 INSERT INTO kanban_columns (id, project_id, name, position, color) VALUES
-  ('kc000000-0000-0000-0001-000000000001', 'p0000000-0000-0000-0000-000000000001', 'Backlog',     0, '#6B7280'),
-  ('kc000000-0000-0000-0001-000000000002', 'p0000000-0000-0000-0000-000000000001', 'To Do',       1, '#3B82F6'),
-  ('kc000000-0000-0000-0001-000000000003', 'p0000000-0000-0000-0000-000000000001', 'In Progress', 2, '#F59E0B'),
-  ('kc000000-0000-0000-0001-000000000004', 'p0000000-0000-0000-0000-000000000001', 'Review',      3, '#8B5CF6'),
-  ('kc000000-0000-0000-0001-000000000005', 'p0000000-0000-0000-0000-000000000001', 'Done',        4, '#10B981');
+  ('cc000000-0000-0000-0001-000000000001', 'b0000000-0000-0000-0000-000000000001', 'Backlog',     0, '#6B7280'),
+  ('cc000000-0000-0000-0001-000000000002', 'b0000000-0000-0000-0000-000000000001', 'To Do',       1, '#3B82F6'),
+  ('cc000000-0000-0000-0001-000000000003', 'b0000000-0000-0000-0000-000000000001', 'In Progress', 2, '#F59E0B'),
+  ('cc000000-0000-0000-0001-000000000004', 'b0000000-0000-0000-0000-000000000001', 'Review',      3, '#8B5CF6'),
+  ('cc000000-0000-0000-0001-000000000005', 'b0000000-0000-0000-0000-000000000001', 'Done',        4, '#10B981');
 
 -- ZLEND project columns
 INSERT INTO kanban_columns (id, project_id, name, position, color) VALUES
-  ('kc000000-0000-0000-0002-000000000001', 'p0000000-0000-0000-0000-000000000002', 'Backlog',     0, '#6B7280'),
-  ('kc000000-0000-0000-0002-000000000002', 'p0000000-0000-0000-0000-000000000002', 'To Do',       1, '#3B82F6'),
-  ('kc000000-0000-0000-0002-000000000003', 'p0000000-0000-0000-0000-000000000002', 'In Progress', 2, '#F59E0B'),
-  ('kc000000-0000-0000-0002-000000000004', 'p0000000-0000-0000-0000-000000000002', 'Review',      3, '#8B5CF6'),
-  ('kc000000-0000-0000-0002-000000000005', 'p0000000-0000-0000-0000-000000000002', 'Done',        4, '#10B981');
+  ('cc000000-0000-0000-0002-000000000001', 'b0000000-0000-0000-0000-000000000002', 'Backlog',     0, '#6B7280'),
+  ('cc000000-0000-0000-0002-000000000002', 'b0000000-0000-0000-0000-000000000002', 'To Do',       1, '#3B82F6'),
+  ('cc000000-0000-0000-0002-000000000003', 'b0000000-0000-0000-0000-000000000002', 'In Progress', 2, '#F59E0B'),
+  ('cc000000-0000-0000-0002-000000000004', 'b0000000-0000-0000-0000-000000000002', 'Review',      3, '#8B5CF6'),
+  ('cc000000-0000-0000-0002-000000000005', 'b0000000-0000-0000-0000-000000000002', 'Done',        4, '#10B981');
 
 -- BCG project columns
 INSERT INTO kanban_columns (id, project_id, name, position, color) VALUES
-  ('kc000000-0000-0000-0003-000000000001', 'p0000000-0000-0000-0000-000000000003', 'Backlog',     0, '#6B7280'),
-  ('kc000000-0000-0000-0003-000000000002', 'p0000000-0000-0000-0000-000000000003', 'To Do',       1, '#3B82F6'),
-  ('kc000000-0000-0000-0003-000000000003', 'p0000000-0000-0000-0000-000000000003', 'In Progress', 2, '#F59E0B'),
-  ('kc000000-0000-0000-0003-000000000004', 'p0000000-0000-0000-0000-000000000003', 'Review',      3, '#8B5CF6'),
-  ('kc000000-0000-0000-0003-000000000005', 'p0000000-0000-0000-0000-000000000003', 'Done',        4, '#10B981');
+  ('cc000000-0000-0000-0003-000000000001', 'b0000000-0000-0000-0000-000000000003', 'Backlog',     0, '#6B7280'),
+  ('cc000000-0000-0000-0003-000000000002', 'b0000000-0000-0000-0000-000000000003', 'To Do',       1, '#3B82F6'),
+  ('cc000000-0000-0000-0003-000000000003', 'b0000000-0000-0000-0000-000000000003', 'In Progress', 2, '#F59E0B'),
+  ('cc000000-0000-0000-0003-000000000004', 'b0000000-0000-0000-0000-000000000003', 'Review',      3, '#8B5CF6'),
+  ('cc000000-0000-0000-0003-000000000005', 'b0000000-0000-0000-0000-000000000003', 'Done',        4, '#10B981');
 
 -- MAGS kanban cards
 INSERT INTO kanban_cards (column_id, project_id, title, description, position, priority, assignee_id, due_date, labels, checklist) VALUES
   -- Backlog
-  ('kc000000-0000-0000-0001-000000000001', 'p0000000-0000-0000-0000-000000000001', 'Implement notification system',       'Real-time notifications using Supabase Realtime',                     0, 'medium', 'e0000000-0000-0000-0000-000000000008', '2026-05-15', '["backend","realtime"]', '[{"text":"Design notification schema","checked":true},{"text":"Build realtime listeners","checked":false},{"text":"Add push notifications","checked":false}]'),
-  ('kc000000-0000-0000-0001-000000000001', 'p0000000-0000-0000-0000-000000000001', 'Mobile responsive audit',              'Ensure all pages work on mobile devices',                             1, 'low',    'e0000000-0000-0000-0000-000000000009', '2026-06-01', '["design","mobile"]', '[]'),
+  ('cc000000-0000-0000-0001-000000000001', 'b0000000-0000-0000-0000-000000000001', 'Implement notification system',       'Real-time notifications using Supabase Realtime',                     0, 'medium', 'e0000000-0000-0000-0000-000000000008', '2026-05-15', '["backend","realtime"]', '[{"text":"Design notification schema","checked":true},{"text":"Build realtime listeners","checked":false},{"text":"Add push notifications","checked":false}]'),
+  ('cc000000-0000-0000-0001-000000000001', 'b0000000-0000-0000-0000-000000000001', 'Mobile responsive audit',              'Ensure all pages work on mobile devices',                             1, 'low',    'e0000000-0000-0000-0000-000000000009', '2026-06-01', '["design","mobile"]', '[]'),
   -- To Do
-  ('kc000000-0000-0000-0001-000000000002', 'p0000000-0000-0000-0000-000000000001', 'Finance module - Expense reports',     'Build expense submission and approval workflow',                      0, 'high',   'e0000000-0000-0000-0000-000000000006', '2026-04-30', '["frontend","finance"]', '[{"text":"Design expense form","checked":true},{"text":"Build approval flow","checked":false},{"text":"Add receipt upload","checked":false}]'),
-  ('kc000000-0000-0000-0001-000000000002', 'p0000000-0000-0000-0000-000000000001', 'File manager - Sharely integration',   'Implement file sharing and version control',                          1, 'medium', 'e0000000-0000-0000-0000-000000000007', '2026-05-10', '["backend","storage"]', '[]'),
+  ('cc000000-0000-0000-0001-000000000002', 'b0000000-0000-0000-0000-000000000001', 'Finance module - Expense reports',     'Build expense submission and approval workflow',                      0, 'high',   'e0000000-0000-0000-0000-000000000006', '2026-04-30', '["frontend","finance"]', '[{"text":"Design expense form","checked":true},{"text":"Build approval flow","checked":false},{"text":"Add receipt upload","checked":false}]'),
+  ('cc000000-0000-0000-0001-000000000002', 'b0000000-0000-0000-0000-000000000001', 'File manager integration',             'Implement file sharing and version control',                          1, 'medium', 'e0000000-0000-0000-0000-000000000007', '2026-05-10', '["backend","storage"]', '[]'),
   -- In Progress
-  ('kc000000-0000-0000-0001-000000000003', 'p0000000-0000-0000-0000-000000000001', 'HR Module - Leave management',         'Complete leave request and approval system with balance tracking',    0, 'high',   'e0000000-0000-0000-0000-000000000006', '2026-04-25', '["frontend","hr"]', '[{"text":"Leave request form","checked":true},{"text":"Manager approval UI","checked":true},{"text":"Balance calculation","checked":false},{"text":"Calendar integration","checked":false}]'),
-  ('kc000000-0000-0000-0001-000000000003', 'p0000000-0000-0000-0000-000000000001', 'CRM Module - Contact management',      'CRUD for contacts with activity tracking',                            1, 'high',   'e0000000-0000-0000-0000-000000000008', '2026-04-28', '["frontend","crm"]', '[{"text":"Contact list view","checked":true},{"text":"Contact detail page","checked":true},{"text":"Activity timeline","checked":false}]'),
-  ('kc000000-0000-0000-0001-000000000003', 'p0000000-0000-0000-0000-000000000001', 'Dashboard analytics widgets',          'Build chart components for the main dashboard',                       2, 'medium', 'e0000000-0000-0000-0000-000000000009', '2026-05-05', '["frontend","design"]', '[]'),
+  ('cc000000-0000-0000-0001-000000000003', 'b0000000-0000-0000-0000-000000000001', 'HR Module - Leave management',         'Complete leave request and approval system with balance tracking',    0, 'high',   'e0000000-0000-0000-0000-000000000006', '2026-04-25', '["frontend","hr"]', '[{"text":"Leave request form","checked":true},{"text":"Manager approval UI","checked":true},{"text":"Balance calculation","checked":false},{"text":"Calendar integration","checked":false}]'),
+  ('cc000000-0000-0000-0001-000000000003', 'b0000000-0000-0000-0000-000000000001', 'CRM Module - Contact management',      'CRUD for contacts with activity tracking',                            1, 'high',   'e0000000-0000-0000-0000-000000000008', '2026-04-28', '["frontend","crm"]', '[{"text":"Contact list view","checked":true},{"text":"Contact detail page","checked":true},{"text":"Activity timeline","checked":false}]'),
+  ('cc000000-0000-0000-0001-000000000003', 'b0000000-0000-0000-0000-000000000001', 'Dashboard analytics widgets',          'Build chart components for the main dashboard',                       2, 'medium', 'e0000000-0000-0000-0000-000000000009', '2026-05-05', '["frontend","design"]', '[]'),
   -- Review
-  ('kc000000-0000-0000-0001-000000000004', 'p0000000-0000-0000-0000-000000000001', 'Billing module - Invoice generator',   'PDF invoice generation with line items and JOD formatting',           0, 'high',   'e0000000-0000-0000-0000-000000000006', '2026-04-20', '["frontend","billing"]', '[{"text":"Invoice form","checked":true},{"text":"Line items CRUD","checked":true},{"text":"PDF generation","checked":true},{"text":"Email sending","checked":false}]'),
-  ('kc000000-0000-0000-0001-000000000004', 'p0000000-0000-0000-0000-000000000001', 'Authentication & RLS setup',           'Supabase Auth integration with role-based access',                    1, 'urgent', 'e0000000-0000-0000-0000-000000000007', '2026-04-18', '["backend","security"]', '[{"text":"Auth flow","checked":true},{"text":"RLS policies","checked":true},{"text":"Role management UI","checked":true},{"text":"Testing","checked":false}]'),
+  ('cc000000-0000-0000-0001-000000000004', 'b0000000-0000-0000-0000-000000000001', 'Billing module - Invoice generator',   'PDF invoice generation with line items and JOD formatting',           0, 'high',   'e0000000-0000-0000-0000-000000000006', '2026-04-20', '["frontend","billing"]', '[{"text":"Invoice form","checked":true},{"text":"Line items CRUD","checked":true},{"text":"PDF generation","checked":true},{"text":"Email sending","checked":false}]'),
+  ('cc000000-0000-0000-0001-000000000004', 'b0000000-0000-0000-0000-000000000001', 'Authentication & RLS setup',           'Supabase Auth integration with role-based access',                    1, 'urgent', 'e0000000-0000-0000-0000-000000000007', '2026-04-18', '["backend","security"]', '[{"text":"Auth flow","checked":true},{"text":"RLS policies","checked":true},{"text":"Role management UI","checked":true},{"text":"Testing","checked":false}]'),
   -- Done
-  ('kc000000-0000-0000-0001-000000000005', 'p0000000-0000-0000-0000-000000000001', 'Database schema design',               'Complete PostgreSQL schema for all modules',                          0, 'urgent', 'e0000000-0000-0000-0000-000000000002', '2026-04-10', '["backend","database"]', '[{"text":"Schema design","checked":true},{"text":"Seed data","checked":true},{"text":"RLS policies","checked":true}]'),
-  ('kc000000-0000-0000-0001-000000000005', 'p0000000-0000-0000-0000-000000000001', 'UI Design system & component library', 'Tailwind-based component library with MAGS branding',                 1, 'high',   'e0000000-0000-0000-0000-000000000009', '2026-04-05', '["design","frontend"]', '[{"text":"Color palette","checked":true},{"text":"Typography","checked":true},{"text":"Button components","checked":true},{"text":"Form components","checked":true}]'),
-  ('kc000000-0000-0000-0001-000000000005', 'p0000000-0000-0000-0000-000000000001', 'Project setup & CI/CD',                'Vite + React project scaffolding with deployment pipeline',           2, 'high',   'e0000000-0000-0000-0000-000000000007', '2026-03-30', '["devops"]', '[{"text":"Vite setup","checked":true},{"text":"ESLint config","checked":true},{"text":"CI pipeline","checked":true},{"text":"Staging deploy","checked":true}]');
+  ('cc000000-0000-0000-0001-000000000005', 'b0000000-0000-0000-0000-000000000001', 'Database schema design',               'Complete PostgreSQL schema for all modules',                          0, 'urgent', 'e0000000-0000-0000-0000-000000000002', '2026-04-10', '["backend","database"]', '[{"text":"Schema design","checked":true},{"text":"Seed data","checked":true},{"text":"RLS policies","checked":true}]'),
+  ('cc000000-0000-0000-0001-000000000005', 'b0000000-0000-0000-0000-000000000001', 'UI Design system & component library', 'Tailwind-based component library with MAGS branding',                 1, 'high',   'e0000000-0000-0000-0000-000000000009', '2026-04-05', '["design","frontend"]', '[{"text":"Color palette","checked":true},{"text":"Typography","checked":true},{"text":"Button components","checked":true},{"text":"Form components","checked":true}]'),
+  ('cc000000-0000-0000-0001-000000000005', 'b0000000-0000-0000-0000-000000000001', 'Project setup & CI/CD',                'Vite + React project scaffolding with deployment pipeline',           2, 'high',   'e0000000-0000-0000-0000-000000000007', '2026-03-30', '["devops"]', '[{"text":"Vite setup","checked":true},{"text":"ESLint config","checked":true},{"text":"CI pipeline","checked":true},{"text":"Staging deploy","checked":true}]');
 
 -- ZLEND kanban cards
 INSERT INTO kanban_cards (column_id, project_id, title, description, position, priority, assignee_id, due_date, labels) VALUES
-  ('kc000000-0000-0000-0002-000000000002', 'p0000000-0000-0000-0000-000000000002', 'Loan application form',              'Multi-step loan application with document upload',             0, 'high',   'e0000000-0000-0000-0000-000000000006', '2026-05-01', '["frontend"]'),
-  ('kc000000-0000-0000-0002-000000000002', 'p0000000-0000-0000-0000-000000000002', 'Credit scoring engine',              'Integration with credit bureau APIs',                          1, 'urgent', 'e0000000-0000-0000-0000-000000000008', '2026-04-28', '["backend","api"]'),
-  ('kc000000-0000-0000-0002-000000000003', 'p0000000-0000-0000-0000-000000000002', 'KYC verification flow',              'Identity verification with document scanning',                 0, 'high',   'e0000000-0000-0000-0000-000000000006', '2026-04-25', '["backend","compliance"]'),
-  ('kc000000-0000-0000-0002-000000000003', 'p0000000-0000-0000-0000-000000000002', 'Dashboard UI for loan officers',     'Internal dashboard for reviewing applications',                1, 'medium', 'e0000000-0000-0000-0000-000000000009', '2026-05-10', '["frontend","design"]'),
-  ('kc000000-0000-0000-0002-000000000004', 'p0000000-0000-0000-0000-000000000002', 'Payment gateway integration',        'Stripe/local payment integration for repayments',              0, 'high',   'e0000000-0000-0000-0000-000000000008', '2026-04-20', '["backend","payments"]'),
-  ('kc000000-0000-0000-0002-000000000005', 'p0000000-0000-0000-0000-000000000002', 'Landing page design',                'Marketing site for ZLEND platform',                            0, 'medium', 'e0000000-0000-0000-0000-000000000009', '2026-04-01', '["design","marketing"]');
+  ('cc000000-0000-0000-0002-000000000002', 'b0000000-0000-0000-0000-000000000002', 'Loan application form',              'Multi-step loan application with document upload',             0, 'high',   'e0000000-0000-0000-0000-000000000006', '2026-05-01', '["frontend"]'),
+  ('cc000000-0000-0000-0002-000000000002', 'b0000000-0000-0000-0000-000000000002', 'Credit scoring engine',              'Integration with credit bureau APIs',                          1, 'urgent', 'e0000000-0000-0000-0000-000000000008', '2026-04-28', '["backend","api"]'),
+  ('cc000000-0000-0000-0002-000000000003', 'b0000000-0000-0000-0000-000000000002', 'KYC verification flow',              'Identity verification with document scanning',                 0, 'high',   'e0000000-0000-0000-0000-000000000006', '2026-04-25', '["backend","compliance"]'),
+  ('cc000000-0000-0000-0002-000000000003', 'b0000000-0000-0000-0000-000000000002', 'Dashboard UI for loan officers',     'Internal dashboard for reviewing applications',                1, 'medium', 'e0000000-0000-0000-0000-000000000009', '2026-05-10', '["frontend","design"]'),
+  ('cc000000-0000-0000-0002-000000000004', 'b0000000-0000-0000-0000-000000000002', 'Payment gateway integration',        'Stripe/local payment integration for repayments',              0, 'high',   'e0000000-0000-0000-0000-000000000008', '2026-04-20', '["backend","payments"]'),
+  ('cc000000-0000-0000-0002-000000000005', 'b0000000-0000-0000-0000-000000000002', 'Landing page design',                'Marketing site for ZLEND platform',                            0, 'medium', 'e0000000-0000-0000-0000-000000000009', '2026-04-01', '["design","marketing"]');
 
 -- BCG kanban cards
 INSERT INTO kanban_cards (column_id, project_id, title, description, position, priority, assignee_id, due_date, labels) VALUES
-  ('kc000000-0000-0000-0003-000000000001', 'p0000000-0000-0000-0000-000000000003', 'Market analysis report',             'Comprehensive market sizing and opportunity analysis',          0, 'high',   'e0000000-0000-0000-0000-000000000011', '2026-05-15', '["research"]'),
-  ('kc000000-0000-0000-0003-000000000002', 'p0000000-0000-0000-0000-000000000003', 'Competitor benchmarking',            'Detailed competitor analysis with SWOT framework',              0, 'high',   'e0000000-0000-0000-0000-000000000012', '2026-05-01', '["research","strategy"]'),
-  ('kc000000-0000-0000-0003-000000000003', 'p0000000-0000-0000-0000-000000000003', 'Client workshop preparation',        'Prepare materials for strategy workshop',                        0, 'urgent', 'e0000000-0000-0000-0000-000000000010', '2026-04-22', '["client","presentation"]'),
-  ('kc000000-0000-0000-0003-000000000003', 'p0000000-0000-0000-0000-000000000003', 'Financial modeling',                 'Build 5-year financial projections',                            1, 'high',   'e0000000-0000-0000-0000-000000000013', '2026-04-28', '["finance","modeling"]'),
-  ('kc000000-0000-0000-0003-000000000004', 'p0000000-0000-0000-0000-000000000003', 'Stakeholder interview summaries',    'Synthesize findings from 12 stakeholder interviews',            0, 'medium', 'e0000000-0000-0000-0000-000000000014', '2026-04-18', '["research","client"]'),
-  ('kc000000-0000-0000-0003-000000000005', 'p0000000-0000-0000-0000-000000000003', 'Project kickoff deck',               'Initial project scope and timeline presentation',               0, 'high',   'e0000000-0000-0000-0000-000000000010', '2026-02-01', '["presentation"]');
+  ('cc000000-0000-0000-0003-000000000001', 'b0000000-0000-0000-0000-000000000003', 'Market analysis report',             'Comprehensive market sizing and opportunity analysis',          0, 'high',   'e0000000-0000-0000-0000-000000000011', '2026-05-15', '["research"]'),
+  ('cc000000-0000-0000-0003-000000000002', 'b0000000-0000-0000-0000-000000000003', 'Competitor benchmarking',            'Detailed competitor analysis with SWOT framework',              0, 'high',   'e0000000-0000-0000-0000-000000000012', '2026-05-01', '["research","strategy"]'),
+  ('cc000000-0000-0000-0003-000000000003', 'b0000000-0000-0000-0000-000000000003', 'Client workshop preparation',        'Prepare materials for strategy workshop',                        0, 'urgent', 'e0000000-0000-0000-0000-000000000010', '2026-04-22', '["client","presentation"]'),
+  ('cc000000-0000-0000-0003-000000000003', 'b0000000-0000-0000-0000-000000000003', 'Financial modeling',                 'Build 5-year financial projections',                            1, 'high',   'e0000000-0000-0000-0000-000000000013', '2026-04-28', '["finance","modeling"]'),
+  ('cc000000-0000-0000-0003-000000000004', 'b0000000-0000-0000-0000-000000000003', 'Stakeholder interview summaries',    'Synthesize findings from 12 stakeholder interviews',            0, 'medium', 'e0000000-0000-0000-0000-000000000014', '2026-04-18', '["research","client"]'),
+  ('cc000000-0000-0000-0003-000000000005', 'b0000000-0000-0000-0000-000000000003', 'Project kickoff deck',               'Initial project scope and timeline presentation',               0, 'high',   'e0000000-0000-0000-0000-000000000010', '2026-02-01', '["presentation"]');
 
 -- ---------------------------------------------------------------------------
 -- 15g. CRM Contacts (4 contacts)
@@ -1396,63 +1409,63 @@ INSERT INTO crm_deals (contact_id, title, value, stage, probability, owner_id, e
 -- 15h. Clients & Invoices (4 invoices)
 -- ---------------------------------------------------------------------------
 INSERT INTO clients (id, name, email, phone, company, billing_address, city, payment_terms) VALUES
-  ('cl000000-0000-0000-0000-000000000001', 'Tech Ventures JO',          'billing@techventures.jo',    '+962-6-500-0001', 'Tech Ventures JO',          'King Abdullah II St, Building 45, 3rd Floor', 'Amman', 30),
-  ('cl000000-0000-0000-0000-000000000002', 'Capital Fund International','billing@capitalfund.com',    '+962-6-500-0002', 'Capital Fund International', 'Shmeisani, Al Sharif Nasser St, Tower 12',    'Amman', 45),
-  ('cl000000-0000-0000-0000-000000000003', 'Green Energy Jordan',       'billing@greenenergyjo.com',  '+962-6-500-0003', 'Green Energy Jordan',        'Abdali Boulevard, Block C',                   'Amman', 30),
-  ('cl000000-0000-0000-0000-000000000004', 'Al Rifai Holdings',         'billing@alrifai-holdings.com','+962-6-500-0004','Al Rifai Holdings',          'Zahran St, Al Rifai Tower',                   'Amman', 30)
+  ('c1000000-0000-0000-0000-000000000001', 'Tech Ventures JO',          'billing@techventures.jo',    '+962-6-500-0001', 'Tech Ventures JO',          'King Abdullah II St, Building 45, 3rd Floor', 'Amman', 30),
+  ('c1000000-0000-0000-0000-000000000002', 'Capital Fund International','billing@capitalfund.com',    '+962-6-500-0002', 'Capital Fund International', 'Shmeisani, Al Sharif Nasser St, Tower 12',    'Amman', 45),
+  ('c1000000-0000-0000-0000-000000000003', 'Green Energy Jordan',       'billing@greenenergyjo.com',  '+962-6-500-0003', 'Green Energy Jordan',        'Abdali Boulevard, Block C',                   'Amman', 30),
+  ('c1000000-0000-0000-0000-000000000004', 'Al Rifai Holdings',         'billing@alrifai-holdings.com','+962-6-500-0004','Al Rifai Holdings',          'Zahran St, Al Rifai Tower',                   'Amman', 30)
 ON CONFLICT DO NOTHING;
 
 -- Link clients to CRM contacts
-UPDATE clients SET crm_contact_id = 'cc000000-0000-0000-0000-000000000001' WHERE id = 'cl000000-0000-0000-0000-000000000001';
-UPDATE clients SET crm_contact_id = 'cc000000-0000-0000-0000-000000000002' WHERE id = 'cl000000-0000-0000-0000-000000000002';
-UPDATE clients SET crm_contact_id = 'cc000000-0000-0000-0000-000000000003' WHERE id = 'cl000000-0000-0000-0000-000000000003';
-UPDATE clients SET crm_contact_id = 'cc000000-0000-0000-0000-000000000004' WHERE id = 'cl000000-0000-0000-0000-000000000004';
+UPDATE clients SET crm_contact_id = 'cc000000-0000-0000-0000-000000000001' WHERE id = 'c1000000-0000-0000-0000-000000000001';
+UPDATE clients SET crm_contact_id = 'cc000000-0000-0000-0000-000000000002' WHERE id = 'c1000000-0000-0000-0000-000000000002';
+UPDATE clients SET crm_contact_id = 'cc000000-0000-0000-0000-000000000003' WHERE id = 'c1000000-0000-0000-0000-000000000003';
+UPDATE clients SET crm_contact_id = 'cc000000-0000-0000-0000-000000000004' WHERE id = 'c1000000-0000-0000-0000-000000000004';
 
 -- Invoice 1: Tech Ventures - Paid
 INSERT INTO invoices (id, invoice_number, client_id, project_id, status, issue_date, due_date, subtotal, tax_rate, tax_amount, total, amount_paid, notes, created_by) VALUES
-  ('iv000000-0000-0000-0000-000000000001', 'INV-2026-001', 'cl000000-0000-0000-0000-000000000001', 'p0000000-0000-0000-0000-000000000001', 'paid', '2026-03-01', '2026-03-31', 12500.000, 16.00, 2000.000, 14500.000, 14500.000, 'Q1 2026 consulting services', 'e0000000-0000-0000-0000-000000000005');
+  ('ec000000-0000-0000-0000-000000000001', 'INV-2026-001', 'c1000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', 'paid', '2026-03-01', '2026-03-31', 12500.000, 16.00, 2000.000, 14500.000, 14500.000, 'Q1 2026 consulting services', 'e0000000-0000-0000-0000-000000000005');
 
 INSERT INTO invoice_line_items (invoice_id, description, quantity, unit_price, amount, sort_order) VALUES
-  ('iv000000-0000-0000-0000-000000000001', 'Strategic consulting - March 2026',    80, 100.000, 8000.000, 1),
-  ('iv000000-0000-0000-0000-000000000001', 'Technical advisory hours',              30, 120.000, 3600.000, 2),
-  ('iv000000-0000-0000-0000-000000000001', 'Project management overhead',            1, 900.000,  900.000, 3);
+  ('ec000000-0000-0000-0000-000000000001', 'Strategic consulting - March 2026',    80, 100.000, 8000.000, 1),
+  ('ec000000-0000-0000-0000-000000000001', 'Technical advisory hours',              30, 120.000, 3600.000, 2),
+  ('ec000000-0000-0000-0000-000000000001', 'Project management overhead',            1, 900.000,  900.000, 3);
 
 -- Invoice 2: Al Rifai - Sent (outstanding)
 INSERT INTO invoices (id, invoice_number, client_id, status, issue_date, due_date, subtotal, tax_rate, tax_amount, total, amount_paid, notes, created_by) VALUES
-  ('iv000000-0000-0000-0000-000000000002', 'INV-2026-002', 'cl000000-0000-0000-0000-000000000004', 'sent', '2026-04-01', '2026-04-30', 22500.000, 16.00, 3600.000, 26100.000, 0.000, 'Strategy engagement - Phase 1', 'e0000000-0000-0000-0000-000000000005');
+  ('ec000000-0000-0000-0000-000000000002', 'INV-2026-002', 'c1000000-0000-0000-0000-000000000004', 'sent', '2026-04-01', '2026-04-30', 22500.000, 16.00, 3600.000, 26100.000, 0.000, 'Strategy engagement - Phase 1', 'e0000000-0000-0000-0000-000000000005');
 
 INSERT INTO invoice_line_items (invoice_id, description, quantity, unit_price, amount, sort_order) VALUES
-  ('iv000000-0000-0000-0000-000000000002', 'Strategy workshop facilitation',         3, 2500.000, 7500.000, 1),
-  ('iv000000-0000-0000-0000-000000000002', 'Market research & analysis',             1, 8000.000, 8000.000, 2),
-  ('iv000000-0000-0000-0000-000000000002', 'Stakeholder interviews (12 sessions)',  12,  500.000, 6000.000, 3),
-  ('iv000000-0000-0000-0000-000000000002', 'Report preparation & documentation',     1, 1000.000, 1000.000, 4);
+  ('ec000000-0000-0000-0000-000000000002', 'Strategy workshop facilitation',         3, 2500.000, 7500.000, 1),
+  ('ec000000-0000-0000-0000-000000000002', 'Market research & analysis',             1, 8000.000, 8000.000, 2),
+  ('ec000000-0000-0000-0000-000000000002', 'Stakeholder interviews (12 sessions)',  12,  500.000, 6000.000, 3),
+  ('ec000000-0000-0000-0000-000000000002', 'Report preparation & documentation',     1, 1000.000, 1000.000, 4);
 
 -- Invoice 3: Capital Fund - Overdue
 INSERT INTO invoices (id, invoice_number, client_id, status, issue_date, due_date, subtotal, tax_rate, tax_amount, total, amount_paid, notes, created_by) VALUES
-  ('iv000000-0000-0000-0000-000000000003', 'INV-2026-003', 'cl000000-0000-0000-0000-000000000002', 'overdue', '2026-02-15', '2026-03-15', 18000.000, 16.00, 2880.000, 20880.000, 0.000, 'Advisory services - February', 'e0000000-0000-0000-0000-000000000005');
+  ('ec000000-0000-0000-0000-000000000003', 'INV-2026-003', 'c1000000-0000-0000-0000-000000000002', 'overdue', '2026-02-15', '2026-03-15', 18000.000, 16.00, 2880.000, 20880.000, 0.000, 'Advisory services - February', 'e0000000-0000-0000-0000-000000000005');
 
 INSERT INTO invoice_line_items (invoice_id, description, quantity, unit_price, amount, sort_order) VALUES
-  ('iv000000-0000-0000-0000-000000000003', 'Investment portfolio advisory',         60, 200.000, 12000.000, 1),
-  ('iv000000-0000-0000-0000-000000000003', 'Due diligence review',                   1, 4500.000, 4500.000, 2),
-  ('iv000000-0000-0000-0000-000000000003', 'Travel & expenses',                      1, 1500.000, 1500.000, 3);
+  ('ec000000-0000-0000-0000-000000000003', 'Investment portfolio advisory',         60, 200.000, 12000.000, 1),
+  ('ec000000-0000-0000-0000-000000000003', 'Due diligence review',                   1, 4500.000, 4500.000, 2),
+  ('ec000000-0000-0000-0000-000000000003', 'Travel & expenses',                      1, 1500.000, 1500.000, 3);
 
 -- Invoice 4: Green Energy - Draft
 INSERT INTO invoices (id, invoice_number, client_id, status, issue_date, due_date, subtotal, tax_rate, tax_amount, total, amount_paid, notes, created_by) VALUES
-  ('iv000000-0000-0000-0000-000000000004', 'INV-2026-004', 'cl000000-0000-0000-0000-000000000003', 'draft', '2026-04-15', '2026-05-15', 8500.000, 16.00, 1360.000, 9860.000, 0.000, 'ESG framework initial assessment', 'e0000000-0000-0000-0000-000000000005');
+  ('ec000000-0000-0000-0000-000000000004', 'INV-2026-004', 'c1000000-0000-0000-0000-000000000003', 'draft', '2026-04-15', '2026-05-15', 8500.000, 16.00, 1360.000, 9860.000, 0.000, 'ESG framework initial assessment', 'e0000000-0000-0000-0000-000000000005');
 
 INSERT INTO invoice_line_items (invoice_id, description, quantity, unit_price, amount, sort_order) VALUES
-  ('iv000000-0000-0000-0000-000000000004', 'ESG gap analysis',                       1, 5000.000, 5000.000, 1),
-  ('iv000000-0000-0000-0000-000000000004', 'Sustainability framework design',        1, 3500.000, 3500.000, 2);
+  ('ec000000-0000-0000-0000-000000000004', 'ESG gap analysis',                       1, 5000.000, 5000.000, 1),
+  ('ec000000-0000-0000-0000-000000000004', 'Sustainability framework design',        1, 3500.000, 3500.000, 2);
 
 -- Payment for Invoice 1
 INSERT INTO payments (invoice_id, amount, payment_date, payment_method, reference, recorded_by) VALUES
-  ('iv000000-0000-0000-0000-000000000001', 14500.000, '2026-03-28', 'bank_transfer', 'TRF-20260328-001', 'e0000000-0000-0000-0000-000000000005');
+  ('ec000000-0000-0000-0000-000000000001', 14500.000, '2026-03-28', 'bank_transfer', 'TRF-20260328-001', 'e0000000-0000-0000-0000-000000000005');
 
 -- ---------------------------------------------------------------------------
 -- 15i. Announcements
 -- ---------------------------------------------------------------------------
 INSERT INTO announcements (id, title, body, priority, author_id, is_pinned, published_at) VALUES
-  ('an000000-0000-0000-0000-000000000001',
+  ('a0000000-0000-0000-0000-000000000001',
    'Welcome to the MAGS Employee Portal',
    'We are excited to launch the new MAGS Employee Portal! This platform will serve as your central hub for HR requests, project management, timesheets, and more. Please take some time to explore the different modules and update your profile information. If you encounter any issues, please reach out to the IT team.',
    'high',
@@ -1460,7 +1473,7 @@ INSERT INTO announcements (id, title, body, priority, author_id, is_pinned, publ
    TRUE,
    '2026-04-01 09:00:00+03'),
 
-  ('an000000-0000-0000-0000-000000000002',
+  ('a0000000-0000-0000-0000-000000000002',
    'Q2 2026 Goals & OKR Kickoff',
    'The Q2 planning cycle has officially begun. All department heads are requested to submit their quarterly OKRs by April 25th. We will hold a company-wide alignment meeting on April 28th at 10:00 AM. Please coordinate with your team leads to finalize objectives and key results.',
    'normal',
@@ -1468,7 +1481,7 @@ INSERT INTO announcements (id, title, body, priority, author_id, is_pinned, publ
    FALSE,
    '2026-04-10 10:00:00+03'),
 
-  ('an000000-0000-0000-0000-000000000003',
+  ('a0000000-0000-0000-0000-000000000003',
    'New Health Insurance Policy Update',
    'Effective May 1st, 2026, we are upgrading our health insurance coverage. The new plan includes enhanced dental coverage, mental health support, and telemedicine services. HR will schedule one-on-one sessions to walk each employee through the changes. Please review the policy document shared in the Files section.',
    'high',
@@ -1476,7 +1489,7 @@ INSERT INTO announcements (id, title, body, priority, author_id, is_pinned, publ
    TRUE,
    '2026-04-12 08:30:00+03'),
 
-  ('an000000-0000-0000-0000-000000000004',
+  ('a0000000-0000-0000-0000-000000000004',
    'Eid Al-Fitr Holiday Schedule',
    'Please note that the office will be closed from April 20th to April 23rd for Eid Al-Fitr. We wish everyone a blessed celebration. Regular business hours resume on April 24th. For urgent matters during the holiday, please contact your department head.',
    'urgent',
@@ -1484,7 +1497,7 @@ INSERT INTO announcements (id, title, body, priority, author_id, is_pinned, publ
    TRUE,
    '2026-04-14 09:00:00+03'),
 
-  ('an000000-0000-0000-0000-000000000005',
+  ('a0000000-0000-0000-0000-000000000005',
    'ZLEND Platform - Beta Launch Milestone',
    'Congratulations to the tech team! The ZLEND platform has reached its beta milestone. We will begin internal testing next week. All team members interested in participating in the beta testing program should sign up through the Projects module.',
    'normal',
@@ -1492,7 +1505,7 @@ INSERT INTO announcements (id, title, body, priority, author_id, is_pinned, publ
    FALSE,
    '2026-04-15 14:00:00+03'),
 
-  ('an000000-0000-0000-0000-000000000006',
+  ('a0000000-0000-0000-0000-000000000006',
    'Monthly Town Hall - April 2026',
    'This month''s town hall will be held on April 30th at 3:00 PM in the main conference room. Agenda includes: financial review by Mutaz, project updates from Hamzeh, and a tech roadmap presentation by Hasan. Remote employees can join via the Google Meet link that will be shared the day before.',
    'normal',
@@ -1501,16 +1514,16 @@ INSERT INTO announcements (id, title, body, priority, author_id, is_pinned, publ
    '2026-04-16 11:00:00+03');
 
 -- ---------------------------------------------------------------------------
--- 15j. Sample file folders (Sharely)
+-- 15j. Sample file folders
 -- ---------------------------------------------------------------------------
 INSERT INTO files (id, name, type, parent_id, project_id, uploaded_by, is_shared) VALUES
   -- Root folders
-  ('fi000000-0000-0000-0000-000000000001', 'Company Documents',  'folder', NULL, NULL, 'e0000000-0000-0000-0000-000000000001', TRUE),
-  ('fi000000-0000-0000-0000-000000000002', 'HR Policies',        'folder', 'fi000000-0000-0000-0000-000000000001', NULL, 'e0000000-0000-0000-0000-000000000003', TRUE),
-  ('fi000000-0000-0000-0000-000000000003', 'Templates',          'folder', 'fi000000-0000-0000-0000-000000000001', NULL, 'e0000000-0000-0000-0000-000000000005', TRUE),
-  ('fi000000-0000-0000-0000-000000000004', 'MAGS Project Files', 'folder', NULL, 'p0000000-0000-0000-0000-000000000001', 'e0000000-0000-0000-0000-000000000002', TRUE),
-  ('fi000000-0000-0000-0000-000000000005', 'ZLEND Project Files','folder', NULL, 'p0000000-0000-0000-0000-000000000002', 'e0000000-0000-0000-0000-000000000002', TRUE),
-  ('fi000000-0000-0000-0000-000000000006', 'BCG Project Files',  'folder', NULL, 'p0000000-0000-0000-0000-000000000003', 'e0000000-0000-0000-0000-000000000003', TRUE);
+  ('fe000000-0000-0000-0000-000000000001', 'Company Documents',  'folder', NULL, NULL, 'e0000000-0000-0000-0000-000000000001', TRUE),
+  ('fe000000-0000-0000-0000-000000000002', 'HR Policies',        'folder', 'fe000000-0000-0000-0000-000000000001', NULL, 'e0000000-0000-0000-0000-000000000003', TRUE),
+  ('fe000000-0000-0000-0000-000000000003', 'Templates',          'folder', 'fe000000-0000-0000-0000-000000000001', NULL, 'e0000000-0000-0000-0000-000000000005', TRUE),
+  ('fe000000-0000-0000-0000-000000000004', 'MAGS Project Files', 'folder', NULL, 'b0000000-0000-0000-0000-000000000001', 'e0000000-0000-0000-0000-000000000002', TRUE),
+  ('fe000000-0000-0000-0000-000000000005', 'ZLEND Project Files','folder', NULL, 'b0000000-0000-0000-0000-000000000002', 'e0000000-0000-0000-0000-000000000002', TRUE),
+  ('fe000000-0000-0000-0000-000000000006', 'BCG Project Files',  'folder', NULL, 'b0000000-0000-0000-0000-000000000003', 'e0000000-0000-0000-0000-000000000003', TRUE);
 
 -- ---------------------------------------------------------------------------
 -- 15k. Permissions catalogue

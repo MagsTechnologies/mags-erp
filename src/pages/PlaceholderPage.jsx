@@ -1,4 +1,5 @@
 import { useLocation } from 'react-router-dom'
+import { Wrench } from 'lucide-react'
 
 export default function PlaceholderPage({ title }) {
   const location = useLocation()
@@ -7,7 +8,7 @@ export default function PlaceholderPage({ title }) {
   return (
     <div className="flex-1 flex items-center justify-center p-10">
       <div className="text-center">
-        <div className="text-6xl mb-4 opacity-20">&#128736;</div>
+        <Wrench size={56} className="mx-auto mb-4 text-g200" />
         <h2 className="text-xl font-semibold text-p900 mb-2">{name}</h2>
         <p className="text-sm text-g400">This module is being converted from the HTML prototype.</p>
         <p className="text-xs text-g400 mt-1">Connect Supabase to enable full functionality.</p>

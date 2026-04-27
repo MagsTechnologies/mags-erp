@@ -10,23 +10,22 @@ import AnnouncementsPage from './pages/hr/AnnouncementsPage'
 import TimesheetPage from './pages/hr/TimesheetPage'
 import LeavePage from './pages/hr/LeavePage'
 import HistoryPage from './pages/hr/HistoryPage'
+import ShiftsPage from './pages/hr/ShiftsPage'
 import ProjectsPage from './pages/ProjectsPage'
 import CRMPage from './pages/CRMPage'
 import ContactDetail from './pages/crm/ContactDetail'
 import AdminPage from './pages/AdminPage'
-import SharelyPage from './pages/SharelyPage'
 import FinancePage from './pages/FinancePage'
 import BillingPage from './pages/BillingPage'
-import PlaceholderPage from './pages/PlaceholderPage'
 
 function ProtectedRoute({ children }) {
   const { user, loading } = useAuthStore()
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-p50">
+      <div className="min-h-screen flex items-center justify-center" style={{ background: 'var(--gradient-hero)' }}>
         <div className="text-center">
-          <div className="text-2xl font-bold text-p600 mb-2">MAGS<span className="text-xs align-super text-p400">&trade;</span></div>
-          <div className="text-sm text-g400">Loading portal...</div>
+          <img src="/mags-logo.png" alt="MAGS" style={{ height: 40, margin: '0 auto 12px', display: 'block' }} />
+          <div className="text-sm text-g600">Loading portal…</div>
         </div>
       </div>
     )
@@ -51,14 +50,18 @@ export default function App() {
             <PortalLayout />
           </ProtectedRoute>
         }>
-          <Route index element={<Navigate to="/hr" replace />} />
+          <Route index element={<Navigate to="/home" replace />} />
+
+          {/* Home (top-level) */}
+          <Route path="home" element={<main className="flex-1 p-10 overflow-auto"><HomePage /></main>} />
 
           {/* HR */}
           <Route path="hr" element={<HRPage />}>
-            <Route index element={<HomePage />} />
+            <Route index element={<Navigate to="/hr/announcements" replace />} />
             <Route path="announcements" element={<AnnouncementsPage />} />
             <Route path="org" element={<OrgPage />} />
             <Route path="timesheet" element={<TimesheetPage />} />
+            <Route path="shifts" element={<ShiftsPage />} />
             <Route path="leave" element={<LeavePage />} />
             <Route path="history" element={<HistoryPage />} />
           </Route>
@@ -75,12 +78,6 @@ export default function App() {
 
           {/* Billing */}
           <Route path="billing" element={<BillingPage />} />
-
-          {/* Whiteboard */}
-          <Route path="whiteboard" element={<PlaceholderPage title="Whiteboard" />} />
-
-          {/* Sharely */}
-          <Route path="sharely" element={<SharelyPage />} />
 
           {/* Admin */}
           <Route path="admin/*" element={<AdminPage />} />

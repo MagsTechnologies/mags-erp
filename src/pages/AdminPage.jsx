@@ -1,156 +1,313 @@
-import { useState, useEffect } from 'react'
+import { useEffect, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import Sidebar from '../components/layout/Sidebar'
 import { supabase } from '../lib/supabase'
+import { Users, Building2, ShieldCheck, Settings, FileText, Plus, X, Search } from 'lucide-react'
 
 const ADMIN_SIDEBAR = [
-  { text: 'Users & Roles', to: '/admin', end: true, icon: '\uD83D\uDC65' },
-  { text: 'Company', to: '/admin/company', icon: '\uD83C\uDFE2' },
-  { text: 'Permissions', to: '/admin/permissions', icon: '\uD83D\uDD12' },
+  { text: 'Users & Roles', to: '/admin', end: true, icon: <Users size={16} /> },
+  { text: 'Company', to: '/admin/company', icon: <Building2 size={16} /> },
+  { text: 'Permissions', to: '/admin/permissions', icon: <ShieldCheck size={16} /> },
   { divider: true },
   { label: 'System' },
-  { text: 'Settings', to: '/admin/settings', icon: '\u2699' },
-  { text: 'Audit Log', to: '/admin/audit', icon: '\uD83D\uDCDD' },
+  { text: 'Settings', to: '/admin/settings', icon: <Settings size={16} /> },
+  { text: 'Audit Log', to: '/admin/audit', icon: <FileText size={16} /> },
 ]
 
-const DEMO_USERS = [
-  { id: 'u1', name: 'Rami Salihieh', email: 'rami@mags-group.com', role: 'Chief Executive Officer', access: 'Admin', status: 'active', initials: 'RS' },
-  { id: 'u2', name: 'Hasan Darwish', email: 'hasan@mags-group.com', role: 'Chief Technology Officer', access: 'Admin', status: 'active', initials: 'HD' },
-  { id: 'u3', name: 'Hamzeh Al Yousef', email: 'hamzeh@mags-group.com', role: 'Chief Operating Officer', access: 'Manager', status: 'active', initials: 'HY' },
-  { id: 'u4', name: 'Hussein Al Smadi', email: 'hussein@mags-group.com', role: 'Chief Legal Counsel', access: 'Manager', status: 'active', initials: 'HS' },
-  { id: 'u5', name: 'Mutaz Al Yousef', email: 'mutaz@mags-group.com', role: 'Chief Financial Officer', access: 'Manager', status: 'active', initials: 'MY' },
-  { id: 'u6', name: 'Zina', email: 'zina@mags-group.com', role: 'Technical Team Lead', access: 'Manager', status: 'active', initials: 'ZI' },
-  { id: 'u7', name: 'Merna', email: 'merna@mags-group.com', role: 'IT Operations Lead', access: 'Manager', status: 'active', initials: 'ME' },
-  { id: 'u8', name: 'Omar', email: 'omar@mags-group.com', role: 'Junior Developer', access: 'Staff', status: 'active', initials: 'OM' },
-  { id: 'u9', name: 'Tala', email: 'tala@mags-group.com', role: 'Designer', access: 'Staff', status: 'active', initials: 'TA' },
-  { id: 'u10', name: 'Nour', email: 'nour@mags-group.com', role: 'Senior Associate', access: 'Staff', status: 'active', initials: 'NO' },
-  { id: 'u11', name: 'Syd', email: 'syd@mags-group.com', role: 'Senior Associate', access: 'Staff', status: 'active', initials: 'SY' },
-  { id: 'u12', name: 'Eqab', email: 'eqab@mags-group.com', role: 'Senior Associate', access: 'Staff', status: 'active', initials: 'EQ' },
-  { id: 'u13', name: 'Chris', email: 'chris@mags-group.com', role: 'Associate', access: 'Staff', status: 'active', initials: 'CH' },
-  { id: 'u14', name: 'Jenny', email: 'jenny@mags-group.com', role: 'Associate', access: 'Staff', status: 'active', initials: 'JE' },
-  { id: 'u15', name: 'Charlie', email: 'charlie@mags-group.com', role: 'Associate', access: 'Staff', status: 'active', initials: 'CL' },
-]
-
-const accessColors = {
-  Admin: 'bg-p100 text-p700',
-  Manager: 'bg-blue-50 text-blue-700',
-  Staff: 'bg-green-50 text-green-700',
-  Viewer: 'bg-gray-100 text-gray-600',
+const STATUS_CLS = {
+  active: 'bg-green-50 text-green-700',
+  on_leave: 'bg-blue-50 text-blue-700',
+  terminated: 'bg-red-50 text-red-700',
+  probation: 'bg-amber-50 text-amber-700',
 }
 
 function UsersView() {
-  const [users, setUsers] = useState(DEMO_USERS)
+  const [users, setUsers] = useState([])
+  const [loading, setLoading] = useState(true)
   const [showModal, setShowModal] = useState(false)
+  const [editingUser, setEditingUser] = useState(null)
+  const [form, setForm] = useState({ first_name: '', last_name: '', email: '', job_title: '', salary: 0, department_id: '' })
+  const [departments, setDepartments] = useState([])
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [search, setSearch] = useState('')
 
-  useEffect(() => {
-    supabase.from('employees').select('*').order('name').then(({ data }) => {
-      if (data?.length) setUsers(data.map(e => ({
-        ...e, access: e.employment_type === 'full_time' ? 'Staff' : 'Viewer',
-        initials: e.name.split(' ').slice(0, 2).map(w => w[0]).join('').toUpperCase(),
-        email: e.email || `${e.name.split(' ')[0].toLowerCase()}@mags-group.com`,
-      })))
+  useEffect(() => { load(); loadDepts() }, [])
+
+  async function load() {
+    setLoading(true)
+    try {
+      const { data, error } = await supabase.from('employees').select('*, departments(name)').order('first_name')
+      if (error) throw error
+      setUsers(data || [])
+    } catch (err) {
+      console.error(err); setUsers([])
+    } finally { setLoading(false) }
+  }
+
+  async function loadDepts() {
+    try { const { data } = await supabase.from('departments').select('id, name').order('name'); setDepartments(data || []) } catch {}
+  }
+
+  function startAdd() {
+    setEditingUser(null)
+    setForm({ first_name: '', last_name: '', email: '', job_title: '', salary: 0, department_id: '' })
+    setShowModal(true)
+  }
+  function startEdit(u) {
+    setEditingUser(u)
+    setForm({
+      first_name: u.first_name || '', last_name: u.last_name || '',
+      email: u.email || '', job_title: u.job_title || '',
+      salary: Number(u.salary || 0), department_id: u.department_id || '',
     })
-  }, [])
+    setShowModal(true)
+  }
+
+  async function save() {
+    setError('')
+    if (!form.first_name.trim() || !form.last_name.trim() || !form.email.trim() || !form.job_title.trim()) {
+      setError('First name, last name, email and job title are required.')
+      return
+    }
+    setSaving(true)
+    try {
+      const payload = { ...form, department_id: form.department_id || null, salary: Number(form.salary) }
+      if (editingUser) {
+        const { error } = await supabase.from('employees').update(payload).eq('id', editingUser.id)
+        if (error) throw error
+      } else {
+        const { error } = await supabase.from('employees').insert({ ...payload, status: 'active', hire_date: new Date().toISOString().slice(0, 10) })
+        if (error) throw error
+      }
+      setShowModal(false); load()
+    } catch (err) {
+      setError(err.message || 'Save failed')
+    } finally { setSaving(false) }
+  }
+
+  const filtered = users.filter(u => {
+    if (!search) return true
+    const q = search.toLowerCase()
+    return `${u.first_name} ${u.last_name}`.toLowerCase().includes(q) || (u.email || '').toLowerCase().includes(q) || (u.job_title || '').toLowerCase().includes(q)
+  })
 
   return (
     <div>
       <div className="flex justify-between items-start mb-8">
         <div>
           <h1 className="text-2xl font-semibold text-p900 tracking-tight">Users & Roles</h1>
-          <p className="text-sm text-g600 mt-1">Manage staff accounts and access levels</p>
+          <p className="text-sm text-g600 mt-1">{users.length} employee{users.length !== 1 ? 's' : ''}</p>
         </div>
-        <button onClick={() => setShowModal(true)} className="px-5 py-2.5 bg-p600 text-white rounded-xl text-sm font-medium hover:bg-p700 transition cursor-pointer">
-          + Add User
+        <button onClick={startAdd} className="px-5 py-2.5 bg-p600 text-white rounded-xl text-sm font-medium hover:bg-p700 transition cursor-pointer flex items-center gap-1.5">
+          <Plus size={14} /> Add User
         </button>
       </div>
+
+      <div className="mb-5 relative w-[320px]">
+        <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-g400" />
+        <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search name, email, title..." className="w-full pl-9 pr-4 py-2 border-[1.5px] border-g200 rounded-lg text-sm bg-white text-p900 outline-none focus:border-p400 placeholder:text-g400" />
+      </div>
+
       <div className="bg-white border-[1.5px] border-g100 rounded-2xl overflow-hidden">
         <table className="w-full border-collapse">
           <thead>
-            <tr className="border-b border-g100">
-              {['Name', 'Email', 'Role', 'Access', 'Status', ''].map(h => (
+            <tr className="border-b border-g100 bg-g50">
+              {['Name', 'Email', 'Title', 'Department', 'Status', ''].map(h => (
                 <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-g400 uppercase tracking-wider">{h}</th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {users.map(u => (
-              <tr key={u.id} className="border-b border-g100 hover:bg-p50 transition">
-                <td className="px-4 py-3">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-full bg-p600 text-white flex items-center justify-center text-xs font-semibold shrink-0">{u.initials}</div>
-                    <span className="text-sm font-medium text-p900">{u.name}</span>
-                  </div>
-                </td>
-                <td className="px-4 py-3 text-sm text-p600">{u.email}</td>
-                <td className="px-4 py-3 text-sm text-g600">{u.role}</td>
-                <td className="px-4 py-3"><span className={`text-xs font-medium px-2 py-0.5 rounded-full ${accessColors[u.access] || accessColors.Staff}`}>{u.access}</span></td>
-                <td className="px-4 py-3"><span className="text-xs font-medium px-2 py-0.5 rounded-full bg-green-50 text-green-600">Active</span></td>
-                <td className="px-4 py-3 text-right">
-                  <button className="text-g400 hover:text-p600 text-sm cursor-pointer">Edit</button>
-                </td>
-              </tr>
-            ))}
+            {filtered.map(u => {
+              const initials = ((u.first_name?.[0] || '') + (u.last_name?.[0] || '')).toUpperCase() || '??'
+              return (
+                <tr key={u.id} className="border-b border-g100 last:border-0 hover:bg-p50/30 transition">
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-8 h-8 rounded-full bg-p600 text-white flex items-center justify-center text-xs font-semibold shrink-0">{initials}</div>
+                      <span className="text-sm font-medium text-p900">{u.first_name} {u.last_name}</span>
+                    </div>
+                  </td>
+                  <td className="px-4 py-3 text-sm text-p600">{u.email}</td>
+                  <td className="px-4 py-3 text-sm text-g600">{u.job_title}</td>
+                  <td className="px-4 py-3 text-sm text-g600">{u.departments?.name || '—'}</td>
+                  <td className="px-4 py-3"><span className={`text-xs font-medium px-2 py-0.5 rounded-full ${STATUS_CLS[u.status] || 'bg-gray-100 text-gray-600'}`}>{(u.status || '').replace('_', ' ')}</span></td>
+                  <td className="px-4 py-3 text-right">
+                    <button onClick={() => startEdit(u)} className="text-g400 hover:text-p600 text-sm cursor-pointer">Edit</button>
+                  </td>
+                </tr>
+              )
+            })}
+            {!loading && filtered.length === 0 && (
+              <tr><td colSpan={6} className="px-4 py-12 text-center text-g400">No employees yet. Add the first one.</td></tr>
+            )}
           </tbody>
         </table>
       </div>
+
+      {showModal && (
+        <div className="fixed inset-0 bg-p900/40 z-50 flex items-center justify-center p-4" onClick={() => setShowModal(false)}>
+          <div className="bg-white rounded-2xl p-6 w-full max-w-lg shadow-2xl max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-5">
+              <h2 className="text-lg font-semibold text-p900">{editingUser ? 'Edit Employee' : 'Add Employee'}</h2>
+              <button onClick={() => setShowModal(false)} className="text-g400 hover:text-p900 cursor-pointer"><X size={20} /></button>
+            </div>
+            {error && <div className="mb-4 px-4 py-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700">{error}</div>}
+            {!editingUser && (
+              <div className="mb-4 px-4 py-3 bg-p50 border border-p100 rounded-xl text-xs text-p700">
+                Creates an employee record. Invite the user to sign up separately via Supabase Auth so their login links to this record (match by email).
+              </div>
+            )}
+            <div className="grid grid-cols-2 gap-3">
+              {[
+                ['first_name', 'First name *'], ['last_name', 'Last name *'],
+                ['email', 'Email *'], ['job_title', 'Job title *'],
+                ['salary', 'Salary (JOD)'],
+              ].map(([k, l]) => (
+                <div key={k} className={k === 'email' || k === 'job_title' ? 'col-span-2' : ''}>
+                  <label className="block text-[11px] font-semibold text-g400 uppercase tracking-wider mb-1.5">{l}</label>
+                  <input type={k === 'salary' ? 'number' : k === 'email' ? 'email' : 'text'} value={form[k] ?? ''} onChange={e => setForm(f => ({ ...f, [k]: k === 'salary' ? Number(e.target.value) : e.target.value }))}
+                    className="w-full px-3 py-2 border-[1.5px] border-g200 rounded-lg text-sm outline-none focus:border-p400 text-p900" />
+                </div>
+              ))}
+              <div className="col-span-2">
+                <label className="block text-[11px] font-semibold text-g400 uppercase tracking-wider mb-1.5">Department</label>
+                <select value={form.department_id} onChange={e => setForm(f => ({ ...f, department_id: e.target.value }))} className="w-full px-3 py-2 border-[1.5px] border-g200 rounded-lg text-sm outline-none focus:border-p400 text-p900 bg-white">
+                  <option value="">— None —</option>
+                  {departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+                </select>
+              </div>
+            </div>
+            <div className="flex gap-2.5 justify-end mt-5">
+              <button onClick={() => setShowModal(false)} className="px-5 py-2.5 border-[1.5px] border-g200 bg-white rounded-lg text-sm text-g600 cursor-pointer hover:border-p300">Cancel</button>
+              <button onClick={save} disabled={saving} className="px-5 py-2.5 bg-p600 text-white rounded-lg text-sm font-medium cursor-pointer hover:bg-p700 disabled:opacity-50">{saving ? 'Saving...' : editingUser ? 'Save Changes' : 'Add Employee'}</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
 
 function CompanyView() {
+  const [form, setForm] = useState({
+    name: 'MAGS Group', legal_name: '', tax_id: '', email: '', phone: '',
+    website: '', address_line1: '', city: '', country: 'Jordan',
+    currency: 'JOD', work_day_start: '09:00', work_day_end: '17:00',
+  })
+  const [saving, setSaving] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => { load() }, [])
+
+  async function load() {
+    try {
+      const { data, error } = await supabase.from('company_settings').select('*').eq('id', 1).single()
+      if (!error && data) setForm(f => ({ ...f, ...data }))
+    } catch {}
+  }
+
+  async function save() {
+    setSaving(true); setError(''); setSaved(false)
+    try {
+      const { error } = await supabase.from('company_settings').upsert({ id: 1, ...form }, { onConflict: 'id' })
+      if (error) throw error
+      setSaved(true)
+      setTimeout(() => setSaved(false), 2000)
+    } catch (err) {
+      setError(err.message)
+    } finally { setSaving(false) }
+  }
+
+  const fields = [
+    ['name', 'Company Name'], ['legal_name', 'Legal Name'],
+    ['tax_id', 'Tax ID'], ['website', 'Website'],
+    ['email', 'Email'], ['phone', 'Phone'],
+    ['address_line1', 'Address'], ['city', 'City'],
+    ['country', 'Country'], ['currency', 'Currency'],
+    ['work_day_start', 'Work Day Start'], ['work_day_end', 'Work Day End'],
+  ]
+
   return (
     <div>
-      <h1 className="text-2xl font-semibold text-p900 tracking-tight mb-8">Company</h1>
-      <div className="grid grid-cols-2 gap-6">
-        <div className="bg-white border-[1.5px] border-g100 rounded-2xl p-6">
-          <h3 className="text-base font-semibold text-p900 mb-4">Company Info</h3>
-          {[['Company Name', 'MAGS Group'], ['Industry', 'Technology & Consulting'], ['Country', 'Jordan'], ['Website', 'www.mags-group.com']].map(([l, v]) => (
-            <div key={l} className="mb-3.5">
+      <h1 className="text-2xl font-semibold text-p900 tracking-tight mb-1">Company</h1>
+      <p className="text-sm text-g600 mb-8">Company profile and working hours</p>
+      {error && <div className="mb-4 px-4 py-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700">{error}</div>}
+      {saved && <div className="mb-4 px-4 py-3 bg-green-50 border border-green-200 rounded-xl text-sm text-green-700">Saved!</div>}
+      <div className="bg-white border-[1.5px] border-g100 rounded-2xl p-6">
+        <div className="grid grid-cols-2 gap-4">
+          {fields.map(([k, l]) => (
+            <div key={k}>
               <label className="block text-xs font-semibold text-g400 uppercase tracking-wider mb-1.5">{l}</label>
-              <input defaultValue={v} className="w-full px-3.5 py-2.5 border-[1.5px] border-g200 rounded-lg text-sm outline-none focus:border-p400" />
+              <input type={k.startsWith('work_day') ? 'time' : 'text'} value={form[k] ?? ''} onChange={e => setForm(f => ({ ...f, [k]: e.target.value }))} className="w-full px-3.5 py-2.5 border-[1.5px] border-g200 rounded-lg text-sm outline-none focus:border-p400 text-p900" />
             </div>
           ))}
-          <button className="mt-2 px-5 py-2.5 bg-p600 text-white rounded-xl text-sm font-medium hover:bg-p700 transition cursor-pointer">Save Changes</button>
         </div>
-        <div className="bg-white border-[1.5px] border-g100 rounded-2xl p-6">
-          <h3 className="text-base font-semibold text-p900 mb-4">Working Hours</h3>
-          {[['Work Days', 'Sunday - Thursday'], ['Start Time', '09:00'], ['End Time', '18:00'], ['Annual Leave (days)', '14']].map(([l, v]) => (
-            <div key={l} className="mb-3.5">
-              <label className="block text-xs font-semibold text-g400 uppercase tracking-wider mb-1.5">{l}</label>
-              <input defaultValue={v} className="w-full px-3.5 py-2.5 border-[1.5px] border-g200 rounded-lg text-sm outline-none focus:border-p400" />
-            </div>
-          ))}
-          <button className="mt-2 px-5 py-2.5 bg-p600 text-white rounded-xl text-sm font-medium hover:bg-p700 transition cursor-pointer">Save Changes</button>
-        </div>
+        <button onClick={save} disabled={saving} className="mt-5 px-5 py-2.5 bg-p600 text-white rounded-xl text-sm font-medium hover:bg-p700 transition cursor-pointer disabled:opacity-50">{saving ? 'Saving...' : 'Save Changes'}</button>
       </div>
     </div>
   )
 }
 
 function AuditView() {
-  const logs = [
-    { time: 'Apr 16, 2026 · 10:30 AM', user: 'Haze A.', action: 'Added contact: Sarah Khalil', section: 'CRM', color: 'bg-p100 text-p700' },
-    { time: 'Apr 16, 2026 · 09:45 AM', user: 'Rami S.', action: 'Updated project: ZLEND', section: 'Projects', color: 'bg-blue-50 text-blue-700' },
-    { time: 'Apr 15, 2026 · 06:05 PM', user: 'Haze A.', action: 'Clocked out', section: 'HR', color: 'bg-green-50 text-green-700' },
-    { time: 'Apr 15, 2026 · 09:02 AM', user: 'Haze A.', action: 'Clocked in', section: 'HR', color: 'bg-green-50 text-green-700' },
-    { time: 'Apr 14, 2026 · 02:15 PM', user: 'Rami S.', action: 'Added note to: Tariq Mansour', section: 'CRM', color: 'bg-p100 text-p700' },
-  ]
+  const [logs, setLogs] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [tableFilter, setTableFilter] = useState('')
+  const [actionFilter, setActionFilter] = useState('')
+
+  useEffect(() => { load() }, [tableFilter, actionFilter])
+
+  async function load() {
+    setLoading(true)
+    try {
+      let q = supabase.from('audit_log')
+        .select('*, profiles:user_id(full_name, email)')
+        .order('created_at', { ascending: false })
+        .limit(100)
+      if (tableFilter) q = q.eq('table_name', tableFilter)
+      if (actionFilter) q = q.eq('action', actionFilter)
+      const { data, error } = await q
+      if (error) throw error
+      setLogs(data || [])
+    } catch (err) {
+      console.error(err); setLogs([])
+    } finally { setLoading(false) }
+  }
+
+  const tables = Array.from(new Set(logs.map(l => l.table_name).filter(Boolean)))
+
   return (
     <div>
-      <h1 className="text-2xl font-semibold text-p900 tracking-tight mb-8">Audit Log</h1>
+      <h1 className="text-2xl font-semibold text-p900 tracking-tight mb-1">Audit Log</h1>
+      <p className="text-sm text-g600 mb-6">{logs.length} recent event{logs.length !== 1 ? 's' : ''}</p>
+      <div className="flex gap-2 mb-5">
+        <select value={tableFilter} onChange={e => setTableFilter(e.target.value)} className="px-3 py-2 border-[1.5px] border-g200 rounded-lg text-sm outline-none focus:border-p400 bg-white cursor-pointer">
+          <option value="">All tables</option>
+          {tables.map(t => <option key={t} value={t}>{t}</option>)}
+        </select>
+        <select value={actionFilter} onChange={e => setActionFilter(e.target.value)} className="px-3 py-2 border-[1.5px] border-g200 rounded-lg text-sm outline-none focus:border-p400 bg-white cursor-pointer">
+          <option value="">All actions</option>
+          {['create', 'update', 'delete', 'login', 'logout', 'export', 'import'].map(a => <option key={a} value={a}>{a}</option>)}
+        </select>
+      </div>
       <div className="bg-white border-[1.5px] border-g100 rounded-2xl overflow-hidden">
         <table className="w-full border-collapse">
-          <thead><tr className="border-b border-g100">
-            {['Time', 'User', 'Action', 'Section'].map(h => <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-g400 uppercase tracking-wider">{h}</th>)}
+          <thead><tr className="border-b border-g100 bg-g50">
+            {['Time', 'User', 'Action', 'Table', 'Record'].map(h => <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-g400 uppercase tracking-wider">{h}</th>)}
           </tr></thead>
           <tbody>
-            {logs.map((l, i) => (
-              <tr key={i} className="border-b border-g100 last:border-0">
-                <td className="px-4 py-3 text-sm text-g400">{l.time}</td>
-                <td className="px-4 py-3 text-sm font-medium">{l.user}</td>
-                <td className="px-4 py-3 text-sm">{l.action}</td>
-                <td className="px-4 py-3"><span className={`text-xs font-medium px-2 py-0.5 rounded-full ${l.color}`}>{l.section}</span></td>
+            {logs.map(l => (
+              <tr key={l.id} className="border-b border-g100 last:border-0">
+                <td className="px-4 py-3 text-xs text-g400">{new Date(l.created_at).toLocaleString('en-GB')}</td>
+                <td className="px-4 py-3 text-sm font-medium">{l.profiles?.full_name || l.profiles?.email || '—'}</td>
+                <td className="px-4 py-3"><span className="text-xs font-medium px-2 py-0.5 rounded-full bg-p100 text-p700 capitalize">{l.action}</span></td>
+                <td className="px-4 py-3 text-sm text-g600">{l.table_name || '—'}</td>
+                <td className="px-4 py-3 text-xs text-g400 truncate max-w-[240px]">{l.record_id ? String(l.record_id).slice(0, 8) + '…' : '—'}</td>
               </tr>
             ))}
+            {!loading && logs.length === 0 && <tr><td colSpan={5} className="px-4 py-12 text-center text-g400">No audit entries match the filter.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -159,45 +316,167 @@ function AuditView() {
 }
 
 function SettingsView() {
-  const settings = [
-    { label: 'Allow self clock-in', sub: 'Staff can clock in without manager approval', on: true },
-    { label: 'Require leave approval', sub: 'Leave requests need manager sign-off', on: true },
-    { label: 'CRM access for all staff', sub: 'All employees can view CRM contacts', on: false },
-  ]
+  const [settings, setSettings] = useState([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => { load() }, [])
+
+  async function load() {
+    setLoading(true)
+    try {
+      const { data, error } = await supabase.from('app_settings').select('*').order('key')
+      if (error) throw error
+      setSettings(data || [])
+    } catch (err) {
+      console.error(err); setSettings([])
+    } finally { setLoading(false) }
+  }
+
+  async function toggle(key, currentValue) {
+    const next = !(currentValue === true || currentValue === 'true')
+    await supabase.from('app_settings').update({ value: next }).eq('key', key)
+    load()
+  }
+
   return (
     <div>
       <h1 className="text-2xl font-semibold text-p900 tracking-tight mb-8">Settings</h1>
       <div className="bg-white border-[1.5px] border-g100 rounded-2xl p-6">
         <h3 className="text-base font-semibold text-p900 mb-4">Portal Settings</h3>
-        {settings.map((s, i) => (
-          <div key={i} className="flex justify-between items-center py-3 border-b border-g100 last:border-0">
-            <div>
-              <div className="text-sm font-medium text-p900">{s.label}</div>
-              <div className="text-xs text-g400 mt-0.5">{s.sub}</div>
+        {!loading && settings.length === 0 && <div className="text-sm text-g400 py-4">No settings configured yet. Run the 001 migration to seed defaults.</div>}
+        {settings.map(s => {
+          const isBool = typeof s.value === 'boolean' || s.value === 'true' || s.value === 'false'
+          const on = s.value === true || s.value === 'true'
+          return (
+            <div key={s.key} className="flex justify-between items-center py-3 border-b border-g100 last:border-0">
+              <div>
+                <div className="text-sm font-medium text-p900">{s.key.replace(/_/g, ' ')}</div>
+                <div className="text-xs text-g400 mt-0.5">{s.description || '—'}</div>
+              </div>
+              {isBool ? (
+                <button onClick={() => toggle(s.key, s.value)} className="relative inline-block w-11 h-6 cursor-pointer">
+                  <div className={`w-11 h-6 rounded-full transition ${on ? 'bg-p600' : 'bg-g200'}`} />
+                  <div className={`absolute top-[3px] w-[18px] h-[18px] bg-white rounded-full transition ${on ? 'left-[24px]' : 'left-[3px]'}`} />
+                </button>
+              ) : (
+                <span className="text-xs text-g400 font-mono">{JSON.stringify(s.value)}</span>
+              )}
             </div>
-            <label className="relative inline-block w-11 h-6 cursor-pointer">
-              <input type="checkbox" defaultChecked={s.on} className="sr-only peer" />
-              <div className="w-11 h-6 bg-g200 rounded-full peer-checked:bg-p600 transition" />
-              <div className="absolute top-[3px] left-[3px] w-[18px] h-[18px] bg-white rounded-full peer-checked:translate-x-5 transition" />
-            </label>
-          </div>
-        ))}
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+function PermissionsView() {
+  const [roles, setRoles] = useState([])
+  const [permissions, setPermissions] = useState([])
+  const [rolePerms, setRolePerms] = useState(new Set())
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => { load() }, [])
+
+  async function load() {
+    setLoading(true)
+    try {
+      const [r, p, rp] = await Promise.all([
+        supabase.from('roles').select('*').order('name'),
+        supabase.from('permissions').select('*').order('module, code'),
+        supabase.from('role_permissions').select('*'),
+      ])
+      setRoles(r.data || []); setPermissions(p.data || [])
+      setRolePerms(new Set((rp.data || []).map(x => `${x.role_id}::${x.permission_id}`)))
+    } catch (err) {
+      console.error(err)
+    } finally { setLoading(false) }
+  }
+
+  async function toggle(roleId, permissionId) {
+    const key = `${roleId}::${permissionId}`
+    const has = rolePerms.has(key)
+    try {
+      if (has) {
+        await supabase.from('role_permissions').delete().eq('role_id', roleId).eq('permission_id', permissionId)
+      } else {
+        await supabase.from('role_permissions').insert({ role_id: roleId, permission_id: permissionId })
+      }
+      load()
+    } catch (err) { console.error(err) }
+  }
+
+  if (loading) return <div className="text-center py-20 text-g400">Loading...</div>
+  if (roles.length === 0 || permissions.length === 0) {
+    return (
+      <div>
+        <h1 className="text-2xl font-semibold text-p900 tracking-tight mb-1">Permissions</h1>
+        <div className="bg-white border-[1.5px] border-g100 rounded-2xl p-10 text-center mt-6">
+          <ShieldCheck size={40} className="text-g200 mx-auto mb-2" />
+          <div className="text-sm font-medium text-p900 mb-1">No roles/permissions seeded yet</div>
+          <div className="text-xs text-g400">Run `INSERT INTO roles(name)...` and `INSERT INTO permissions(code, module)...` via Supabase SQL editor.</div>
+        </div>
+      </div>
+    )
+  }
+
+  // Group permissions by module
+  const byModule = permissions.reduce((acc, p) => {
+    acc[p.module] = acc[p.module] || []
+    acc[p.module].push(p)
+    return acc
+  }, {})
+
+  return (
+    <div>
+      <h1 className="text-2xl font-semibold text-p900 tracking-tight mb-1">Permissions</h1>
+      <p className="text-sm text-g600 mb-6">{permissions.length} permissions × {roles.length} roles</p>
+      <div className="bg-white border-[1.5px] border-g100 rounded-2xl overflow-hidden">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-g100 bg-g50">
+              <th className="text-left px-4 py-3 text-xs font-semibold text-g400 uppercase tracking-wider sticky left-0 bg-g50">Permission</th>
+              {roles.map(r => <th key={r.id} className="px-3 py-3 text-center text-xs font-semibold text-g400 uppercase tracking-wider">{r.name}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {Object.entries(byModule).map(([module, perms]) => (
+              <>
+                <tr key={`m-${module}`}><td colSpan={roles.length + 1} className="px-4 py-2 text-[11px] font-semibold text-g400 uppercase tracking-wider bg-g50/50">{module}</td></tr>
+                {perms.map(p => (
+                  <tr key={p.id} className="border-b border-g100 last:border-0">
+                    <td className="px-4 py-2.5 sticky left-0 bg-white">
+                      <div className="text-xs font-mono text-p900">{p.code}</div>
+                      {p.description && <div className="text-[10px] text-g400">{p.description}</div>}
+                    </td>
+                    {roles.map(r => {
+                      const key = `${r.id}::${p.id}`
+                      const has = rolePerms.has(key)
+                      return (
+                        <td key={r.id} className="px-3 py-2.5 text-center">
+                          <button onClick={() => toggle(r.id, p.id)} className={`w-5 h-5 rounded-md transition cursor-pointer ${has ? 'bg-p600' : 'border-[1.5px] border-g200 bg-white hover:border-p400'}`}>
+                            {has && <span className="text-white text-[10px]">✓</span>}
+                          </button>
+                        </td>
+                      )
+                    })}
+                  </tr>
+                ))}
+              </>
+            ))}
+          </tbody>
+        </table>
       </div>
     </div>
   )
 }
 
 export default function AdminPage() {
-  const [view, setView] = useState('users')
-  const path = window.location.pathname
-
-  useEffect(() => {
-    if (path.includes('company')) setView('company')
-    else if (path.includes('audit')) setView('audit')
-    else if (path.includes('settings')) setView('settings')
-    else if (path.includes('permissions')) setView('permissions')
-    else setView('users')
-  }, [path])
+  const { pathname } = useLocation()
+  let view = 'users'
+  if (pathname.includes('/admin/company')) view = 'company'
+  else if (pathname.includes('/admin/audit')) view = 'audit'
+  else if (pathname.includes('/admin/settings')) view = 'settings'
+  else if (pathname.includes('/admin/permissions')) view = 'permissions'
 
   return (
     <>
@@ -207,7 +486,7 @@ export default function AdminPage() {
         {view === 'company' && <CompanyView />}
         {view === 'audit' && <AuditView />}
         {view === 'settings' && <SettingsView />}
-        {view === 'permissions' && <div className="text-center py-20 text-g400">Permissions matrix coming soon</div>}
+        {view === 'permissions' && <PermissionsView />}
       </main>
     </>
   )

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { supabase } from '../../lib/supabase'
 
-export default function AddNoteModal({ contactId, isDemo, onClose, onSaved }) {
+export default function AddNoteModal({ contactId, onClose, onSaved }) {
   const [text, setText] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -17,24 +17,12 @@ export default function AddNoteModal({ contactId, isDemo, onClose, onSaved }) {
 
     setSaving(true)
 
-    // Demo mode - create locally
-    if (isDemo || String(contactId).startsWith('demo-')) {
-      const demoNote = {
-        id: 'dn-' + Date.now(),
-        contact_id: contactId,
-        text: text.trim(),
-        created_at: new Date().toISOString(),
-      }
-      onSaved(demoNote)
-      return
-    }
-
     try {
       const { data, error: err } = await supabase
         .from('crm_notes')
         .insert({
           contact_id: contactId,
-          text: text.trim(),
+          body: text.trim(),
         })
         .select()
         .single()
@@ -43,7 +31,7 @@ export default function AddNoteModal({ contactId, isDemo, onClose, onSaved }) {
       onSaved(data)
     } catch (err) {
       console.error('Note save error:', err)
-      setError(err.message || 'Failed to save note. Check your Supabase connection.')
+      setError(err.message || 'Failed to save note.')
       setSaving(false)
     }
   }

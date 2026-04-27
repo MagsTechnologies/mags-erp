@@ -11,7 +11,26 @@ node_modules
 dist
 dist-ssr
 *.local
+
+# Env files — only .env.example is committed
 .env
+.env.*
+!.env.example
+
+# Claude Code per-user config
+.claude/settings.local.json
+
+# MCP per-user/project config
+.mcp.json
+
+# Admin scripts that contain hardcoded Supabase service-role keys.
+# Rotate the key in Supabase, then move them to env vars before committing.
+create-admin.mjs
+run-schema.mjs
+scripts/setup-storage-and-admin.mjs
+
+# Original logo source files (the production asset is in public/)
+Assets/
 
 # Editor directories and files
 .vscode/*

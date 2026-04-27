@@ -1,30 +1,31 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { FileStack, FilePen, Send, CheckCircle, AlertTriangle, PlusCircle, Building2 } from 'lucide-react'
+import Sidebar from '../components/layout/Sidebar'
 import InvoiceList from './billing/InvoiceList'
 import InvoiceEditor from './billing/InvoiceEditor'
 import ClientsView from './billing/ClientsView'
-
-const BADGE_COUNTS = {
-  all: 6,
-  draft: 2,
-  sent: 2,
-  paid: 1,
-  overdue: 1,
-}
-
-const SIDEBAR_ITEMS = [
-  { key: 'all', text: 'All Invoices', icon: '\uD83D\uDCCB', badge: BADGE_COUNTS.all },
-  { key: 'draft', text: 'Drafts', icon: '\uD83D\uDCC4', badge: BADGE_COUNTS.draft },
-  { key: 'sent', text: 'Sent', icon: '\uD83D\uDCE8', badge: BADGE_COUNTS.sent },
-  { key: 'paid', text: 'Paid', icon: '\u2705', badge: BADGE_COUNTS.paid },
-  { key: 'overdue', text: 'Overdue', icon: '\u26A0\uFE0F', badge: BADGE_COUNTS.overdue },
-  { divider: true },
-  { key: 'new', text: 'New Invoice', icon: '\u2795' },
-  { key: 'clients', text: 'Clients', icon: '\uD83C\uDFE2' },
-]
+import { supabase } from '../lib/supabase'
 
 export default function BillingPage() {
   const [activeView, setActiveView] = useState('all')
   const [selectedInvoice, setSelectedInvoice] = useState(null)
+  const [counts, setCounts] = useState({ all: 0, draft: 0, sent: 0, paid: 0, overdue: 0 })
+
+  useEffect(() => { loadCounts() }, [activeView])
+
+  async function loadCounts() {
+    try {
+      const { data } = await supabase.from('invoices').select('status')
+      const rows = data || []
+      setCounts({
+        all: rows.length,
+        draft: rows.filter(r => r.status === 'draft').length,
+        sent: rows.filter(r => r.status === 'sent').length,
+        paid: rows.filter(r => r.status === 'paid').length,
+        overdue: rows.filter(r => r.status === 'overdue').length,
+      })
+    } catch {}
+  }
 
   function handleViewInvoice(inv) {
     setSelectedInvoice(inv)
@@ -34,61 +35,38 @@ export default function BillingPage() {
   function handleBack() {
     setSelectedInvoice(null)
     setActiveView('all')
+    loadCounts()
   }
 
+  function go(key) {
+    setActiveView(key)
+    if (key !== 'editor') setSelectedInvoice(null)
+  }
+
+  // Treat "editor" as part of "All Invoices" for sidebar highlight
+  const effectiveView = activeView === 'editor' ? 'all' : activeView
+
+  const SIDEBAR = [
+    { key: 'all',      text: 'All Invoices', icon: <FileStack size={16} />,     badge: counts.all,     onClick: () => go('all'),      active: effectiveView === 'all' },
+    { key: 'draft',    text: 'Drafts',       icon: <FilePen size={16} />,       badge: counts.draft,   onClick: () => go('draft'),    active: effectiveView === 'draft' },
+    { key: 'sent',     text: 'Sent',         icon: <Send size={16} />,          badge: counts.sent,    onClick: () => go('sent'),     active: effectiveView === 'sent' },
+    { key: 'paid',     text: 'Paid',         icon: <CheckCircle size={16} />,   badge: counts.paid,    onClick: () => go('paid'),     active: effectiveView === 'paid' },
+    { key: 'overdue',  text: 'Overdue',      icon: <AlertTriangle size={16} />, badge: counts.overdue, onClick: () => go('overdue'),  active: effectiveView === 'overdue' },
+    { divider: true },
+    { key: 'new',      text: 'New Invoice',  icon: <PlusCircle size={16} />,                            onClick: () => go('new'),      active: effectiveView === 'new' },
+    { key: 'clients',  text: 'Clients',      icon: <Building2 size={16} />,                             onClick: () => go('clients'),  active: effectiveView === 'clients' },
+  ]
+
   function renderContent() {
-    if (activeView === 'editor') {
-      return <InvoiceEditor invoice={selectedInvoice} onBack={handleBack} />
-    }
-    if (activeView === 'new') {
-      return <InvoiceEditor invoice={null} onBack={handleBack} isNew />
-    }
-    if (activeView === 'clients') {
-      return <ClientsView />
-    }
+    if (activeView === 'editor') return <InvoiceEditor invoice={selectedInvoice} onBack={handleBack} />
+    if (activeView === 'new') return <InvoiceEditor invoice={null} onBack={handleBack} isNew />
+    if (activeView === 'clients') return <ClientsView />
     return <InvoiceList filter={activeView} onViewInvoice={handleViewInvoice} />
   }
 
   return (
     <>
-      {/* Sidebar */}
-      <aside className="w-[220px] bg-white border-r border-g100 p-6 flex flex-col gap-0.5 min-h-[calc(100vh-64px)] shrink-0">
-        <div className="text-xs font-semibold text-g400 uppercase tracking-widest px-3 pb-1.5 pt-3.5">
-          Billing
-        </div>
-        {SIDEBAR_ITEMS.map((item, i) => {
-          if (item.divider) {
-            return <div key={i} className="h-px bg-g100 my-3" />
-          }
-          const isActive = activeView === item.key || (activeView === 'editor' && item.key === 'all')
-          return (
-            <button
-              key={item.key}
-              onClick={() => {
-                setActiveView(item.key)
-                if (item.key !== 'editor') setSelectedInvoice(null)
-              }}
-              className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition text-left cursor-pointer w-full ${
-                isActive
-                  ? 'bg-p100 text-p700 font-medium'
-                  : 'text-g600 hover:bg-g50 hover:text-p900'
-              }`}
-            >
-              <span className="text-base">{item.icon}</span>
-              <span className="flex-1">{item.text}</span>
-              {item.badge != null && (
-                <span className={`text-[10px] min-w-[20px] h-5 flex items-center justify-center rounded-full font-semibold ${
-                  isActive ? 'bg-p600 text-white' : 'bg-g100 text-g600'
-                }`}>
-                  {item.badge}
-                </span>
-              )}
-            </button>
-          )
-        })}
-      </aside>
-
-      {/* Content */}
+      <Sidebar label="Billing" items={SIDEBAR} />
       <main className="flex-1 p-10 overflow-auto">
         {renderContent()}
       </main>

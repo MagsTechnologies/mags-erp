@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 60" role="img" aria-label="MAGS">
+  <defs>
+    <linearGradient id="magsGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#B373D6"/>
+      <stop offset="50%" stop-color="#8E4DC9"/>
+      <stop offset="100%" stop-color="#6B30A8"/>
+    </linearGradient>
+  </defs>
+  <text x="120" y="46"
+        text-anchor="middle"
+        font-family="'Outfit','Sora','Inter',system-ui,-apple-system,'Segoe UI',Arial,sans-serif"
+        font-weight="900"
+        font-size="56"
+        letter-spacing="-3"
+        fill="url(#magsGrad)">MAGS</text>
+</svg>
