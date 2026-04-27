@@ -6,18 +6,20 @@ import {
   Menu, MenuItem, ListItemIcon, Divider, Tooltip, Typography,
 } from '@mui/material'
 import SearchIcon from '@mui/icons-material/Search'
-import NotificationsNoneIcon from '@mui/icons-material/NotificationsNone'
+import ClockControls from './ClockControls'
+import NotificationsBell from './NotificationsBell'
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined'
 import LogoutIcon from '@mui/icons-material/Logout'
 import PersonOutlineOutlinedIcon from '@mui/icons-material/PersonOutlineOutlined'
 
 const NAV_ITEMS = [
-  { to: '/home', label: 'Home' },
   { to: '/hr', label: 'HR' },
   { to: '/projects', label: 'Projects' },
   { to: '/crm', label: 'CRM' },
   { to: '/finance', label: 'Finance' },
   { to: '/billing', label: 'Billing' },
+  { to: '/time', label: 'Time' },
+  { to: '/academy', label: 'Academy' },
   { to: '/admin', label: 'Admin' },
 ]
 
@@ -68,16 +70,14 @@ export default function Navbar() {
 
         <Box sx={{ flexGrow: 1 }} />
 
+        <ClockControls />
+
         <Tooltip title="Search">
           <IconButton size="small" sx={{ color: 'text.secondary' }}>
             <SearchIcon fontSize="small" />
           </IconButton>
         </Tooltip>
-        <Tooltip title="Notifications">
-          <IconButton size="small" sx={{ color: 'text.secondary' }}>
-            <NotificationsNoneIcon fontSize="small" />
-          </IconButton>
-        </Tooltip>
+        <NotificationsBell />
         <Tooltip title="Settings">
           <IconButton size="small" onClick={() => navigate('/admin/settings')} sx={{ color: 'text.secondary' }}>
             <SettingsOutlinedIcon fontSize="small" />

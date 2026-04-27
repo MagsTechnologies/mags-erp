@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuthStore } from '../store/authStore'
 import { supabase } from '../lib/supabase'
-import { isDemoMode } from '../lib/config'
 import {
   Box, Paper, TextField, Button, Typography, Alert, Link, Checkbox,
   FormControlLabel, Stack, Divider,
@@ -196,12 +195,6 @@ export default function LoginPage() {
             <Typography variant="caption" color="text.disabled" align="center" sx={{ lineHeight: 1.6 }}>
               Protected by MAGS enterprise security.<br />Unauthorized access is prohibited and monitored.
             </Typography>
-
-            {isDemoMode && (
-              <Alert severity="info" sx={{ fontSize: 12 }}>
-                Demo mode enabled — password <Box component="span" sx={{ fontWeight: 700 }}>demo</Box> or <Box component="span" sx={{ fontWeight: 700 }}>mags2024</Box> signs in as any email.
-              </Alert>
-            )}
           </Stack>
         </Paper>
       </Box>

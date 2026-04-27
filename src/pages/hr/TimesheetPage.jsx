@@ -20,68 +20,33 @@ function fmtDuration(ms) {
 
 export default function TimesheetPage() {
   const [time, setTime] = useState(new Date())
-  const [clockedIn, setClockedIn] = useState(false)
-  const [clockInTime, setClockInTime] = useState(null)
-  const [clockOutTime, setClockOutTime] = useState(null)
-  const [onBreak, setOnBreak] = useState(false)
-  const [breakStartTime, setBreakStartTime] = useState(null)
-  const [totalBreakMs, setTotalBreakMs] = useState(0)
-  const addClockEntry = useHRStore(s => s.addClockEntry)
+  const { clockInAt, breakStartAt, totalBreakMs, clockIn, clockOut, startBreak, endBreak } = useHRStore()
 
   useEffect(() => {
     const t = setInterval(() => setTime(new Date()), 1000)
     return () => clearInterval(t)
   }, [])
 
-  const clockIn = () => {
-    setClockedIn(true)
-    setClockInTime(Date.now())
-    setClockOutTime(null)
-    setTotalBreakMs(0)
-    setOnBreak(false)
-    setBreakStartTime(null)
-  }
-
-  const clockOut = () => {
-    let finalBreak = totalBreakMs
-    if (onBreak && breakStartTime) finalBreak += Date.now() - breakStartTime
-    const outTime = Date.now()
-    setClockedIn(false)
-    setOnBreak(false)
-    setBreakStartTime(null)
-    setTotalBreakMs(finalBreak)
-    setClockOutTime(outTime)
-
-    // Push to shared history store
-    addClockEntry(clockInTime, outTime, finalBreak)
-  }
-
-  const toggleBreak = () => {
-    if (!onBreak) {
-      setOnBreak(true)
-      setBreakStartTime(Date.now())
-    } else {
-      setTotalBreakMs(prev => prev + (Date.now() - breakStartTime))
-      setOnBreak(false)
-      setBreakStartTime(null)
-    }
-  }
+  const clockedIn = !!clockInAt
+  const onBreak   = !!breakStartAt
 
   const now = Date.now()
-  const liveBreakMs = totalBreakMs + (onBreak && breakStartTime ? now - breakStartTime : 0)
-  const liveWorkMs = clockInTime ? (clockOutTime || now) - clockInTime - liveBreakMs : 0
-  const finalWorkMs = clockOutTime && clockInTime ? clockOutTime - clockInTime - totalBreakMs : 0
+  const liveBreakMs = totalBreakMs + (onBreak ? now - breakStartAt : 0)
+  const liveWorkMs  = clockInAt ? (now - clockInAt) - liveBreakMs : 0
 
   const status = !clockedIn
-    ? (clockOutTime ? 'Clocked out' : 'Not clocked in')
-    : onBreak ? 'On break' : `Working — ${fmtDuration(liveWorkMs)}${liveWorkMs > 8 * 3600000 ? ' (Overtime)' : ''}`
+    ? 'Not clocked in'
+    : onBreak ? 'On break'
+    : `Working — ${fmtDuration(liveWorkMs)}${liveWorkMs > 8 * 3600000 ? ' (Overtime)' : ''}`
+
+  const toggleBreak = () => (onBreak ? endBreak() : startBreak())
 
   return (
     <div className="w-full">
       <h1 className="text-2xl font-semibold text-p900 tracking-tight mb-2 flex items-center gap-2">
         <Clock size={22} className="text-p400" /> Timesheet
       </h1>
-      <p className="text-sm text-g600 mb-8">Track your daily attendance</p>
+      <p className="text-sm text-g600 mb-8">Track your daily attendance · also controllable from the top bar.</p>
 
       <div className="grid grid-cols-2 gap-6 mb-6">
         <div className="bg-white border-[1.5px] border-g100 rounded-2xl p-6">
@@ -107,10 +72,10 @@ export default function TimesheetPage() {
         <div className="bg-white border-[1.5px] border-g100 rounded-2xl p-6">
           <h3 className="text-base font-semibold text-p900 mb-4">Today's Summary</h3>
           {[
-            { label: 'Clock In', value: clockInTime ? fmtTime(new Date(clockInTime)) : '--' },
-            { label: 'Clock Out', value: clockOutTime ? fmtTime(new Date(clockOutTime)) : (clockedIn ? 'Active' : '--') },
+            { label: 'Clock In', value: clockInAt ? fmtTime(new Date(clockInAt)) : '--' },
+            { label: 'Clock Out', value: clockedIn ? 'Active' : '--' },
             { label: 'Break', value: liveBreakMs > 0 ? fmtDuration(liveBreakMs) : '--', live: onBreak },
-            { label: 'Total Working', value: clockInTime ? fmtDuration(clockOutTime ? finalWorkMs : liveWorkMs) : '--', live: clockedIn && !onBreak, highlight: true },
+            { label: 'Total Working', value: clockInAt ? fmtDuration(liveWorkMs) : '--', live: clockedIn && !onBreak, highlight: true },
           ].map((row, i) => (
             <div key={i} className="flex justify-between py-2.5 text-sm border-b border-g100 last:border-0">
               <span className="text-g600">{row.label}</span>

@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { useAuthStore } from '../../store/authStore'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
-import { Kanban, Users, Clock, Mail, ArrowRight, Bell, ExternalLink } from 'lucide-react'
+import { Kanban, Users, Clock, ArrowRight, Bell, ExternalLink } from 'lucide-react'
+import HRDashboard from '../../components/home/HRDashboard'
 
 // Logo helpers — no local files. Pick per-brand from the best source available:
 //   logos:        full-color brand SVGs from Iconify
@@ -41,9 +42,15 @@ const QUICK_LINK_GROUPS = [
       { name: 'Slides',     url: 'https://slides.google.com',                icon: si('googleslides', 'F4B400') },
       { name: 'Excel',      url: 'https://www.office.com/launch/excel',      icon: ms('excel') },
       { name: 'SharePoint', url: 'https://www.office.com/launch/sharepoint', icon: ms('sharepoint') },
-      { name: 'Hostinger',  url: 'https://hpanel.hostinger.com',             icon: si('hostinger', '673DE6') },
-      { name: 'GitHub',     url: 'https://github.com',                       icon: lg('github-icon') },
-      { name: 'Supabase',   url: 'https://supabase.com/dashboard',           icon: lg('supabase-icon') },
+    ],
+  },
+  {
+    title: 'Tech',
+    links: [
+      { name: 'GitHub',    url: 'https://github.com',             icon: lg('github-icon') },
+      { name: 'Supabase',  url: 'https://supabase.com/dashboard', icon: lg('supabase-icon') },
+      { name: 'Hostinger', url: 'https://hpanel.hostinger.com',   icon: si('hostinger', '673DE6') },
+      { name: 'Claude',    url: 'https://claude.ai',              icon: lg('claude-icon') },
     ],
   },
   {
@@ -57,9 +64,8 @@ const QUICK_LINK_GROUPS = [
   {
     title: 'Design',
     links: [
-      { name: 'Canva',  url: 'https://www.canva.com', icon: ddg('canva.com') },
-      { name: 'Miro',   url: 'https://miro.com',      icon: lg('miro') },
-      { name: 'Claude', url: 'https://claude.ai',     icon: lg('claude-icon') },
+      { name: 'Canva', url: 'https://www.canva.com', icon: ddg('canva.com') },
+      { name: 'Miro',  url: 'https://miro.com',      icon: lg('miro') },
     ],
   },
   {
@@ -74,18 +80,6 @@ const QUICK_LINK_GROUPS = [
     ],
   },
 ]
-
-const QUOTES = [
-  { text: "The brain is a wonderful organ. It starts working the moment you get up in the morning and does not stop until you get into the office.", author: "Robert Frost" },
-  { text: "Hard work never killed anyone, but why take the chance?", author: "Edgar Bergen" },
-  { text: "I always arrive late at the office, but I make up for it by leaving early.", author: "Charles Lamb" },
-  { text: "The secret of getting ahead is getting started.", author: "Mark Twain" },
-  { text: "Doing nothing is very hard to do. You never know when you're finished.", author: "Leslie Nielsen" },
-  { text: "By working faithfully eight hours a day you may eventually get to be boss and work twelve hours a day.", author: "Robert Frost" },
-  { text: "Teamwork means never having to take all the blame yourself.", author: "Anonymous" },
-  { text: "Never put off until tomorrow what you can avoid altogether.", author: "Anonymous" },
-]
-
 
 const MODULE_COLORS = {
   kanban_cards: '#2563EB', crm_contacts: '#9333EA', crm_notes: '#9333EA',
@@ -118,6 +112,13 @@ export default function HomePage() {
   const [stats, setStats] = useState({ team: 0, contacts: 0 })
   const [loading, setLoading] = useState(true)
   const [activeQuickCategory, setActiveQuickCategory] = useState('All')
+  const [now, setNow] = useState(() => new Date())
+
+  // Tick the world-clock once per second
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 1000)
+    return () => clearInterval(id)
+  }, [])
 
   useEffect(() => { loadData() }, [profile?.id])
 
@@ -177,11 +178,9 @@ export default function HomePage() {
     }
   }
 
-  const now = new Date()
   const firstName = (profile?.name || (profile?.first_name ? profile.first_name : 'there')).split(' ')[0]
   const timeOfDay = now.getHours() < 12 ? 'Good morning' : now.getHours() < 17 ? 'Good afternoon' : 'Good evening'
   const dateStr = now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
-  const quote = QUOTES[(now.getDay() + now.getDate()) % QUOTES.length]
 
   return (
     <div className="w-full">
@@ -198,83 +197,59 @@ export default function HomePage() {
         </div>
       </div>
 
-      <div className="bg-gradient-to-br from-p600 to-p800 rounded-2xl p-6 mb-7 relative overflow-hidden">
-        <div className="absolute -right-5 -top-5 w-[120px] h-[120px] bg-white/[0.06] rounded-full" />
-        <div className="absolute right-[60px] -bottom-[30px] w-20 h-20 bg-white/[0.04] rounded-full" />
-        <div className="text-[11px] font-semibold text-white/60 uppercase tracking-widest mb-3 flex items-center gap-1.5">
-          <Mail size={12} /> Quote of the Day
-        </div>
-        <p className="text-[17px] text-white font-normal leading-relaxed italic max-w-[700px] relative z-10">"{quote.text}"</p>
-        <p className="mt-3 text-sm text-white/70 font-medium">&mdash; {quote.author}</p>
-      </div>
+      {/* Role-appropriate HR summary cards (admin / manager / employee). */}
+      <HRDashboard />
 
       <div className="bg-white border-[1.5px] border-g100 rounded-2xl p-6 mb-7">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-base font-semibold text-p900 flex items-center gap-2">
+        {/* Header + sub-nav on one row */}
+        <div className="flex items-center justify-between gap-4 mb-5 flex-wrap">
+          <h2 className="text-base font-semibold text-p900 flex items-center gap-2 shrink-0">
             <ExternalLink size={16} className="text-p400" /> Quick Links
           </h2>
+          <div className="flex flex-wrap gap-1.5">
+            {['All', ...QUICK_LINK_GROUPS.map(g => g.title)].map(cat => {
+              const active = activeQuickCategory === cat
+              return (
+                <button
+                  key={cat}
+                  onClick={() => setActiveQuickCategory(cat)}
+                  className={`px-3 py-1.5 text-xs rounded-full transition cursor-pointer font-medium ${
+                    active
+                      ? 'bg-p600 text-white shadow-sm'
+                      : 'bg-g50 text-g600 hover:bg-p50 hover:text-p700'
+                  }`}
+                >
+                  {cat}
+                </button>
+              )
+            })}
+          </div>
         </div>
 
-        {/* Sub-nav: category filter */}
-        <div className="flex flex-wrap gap-1.5 mb-5 pb-4 border-b border-g100">
-          {['All', ...QUICK_LINK_GROUPS.map(g => g.title)].map(cat => {
-            const active = activeQuickCategory === cat
-            return (
-              <button
-                key={cat}
-                onClick={() => setActiveQuickCategory(cat)}
-                className={`px-3 py-1.5 text-xs rounded-full transition cursor-pointer font-medium ${
-                  active
-                    ? 'bg-p600 text-white shadow-sm'
-                    : 'bg-g50 text-g600 hover:bg-p50 hover:text-p700'
-                }`}
-              >
-                {cat}
-              </button>
-            )
-          })}
+        {/* Single flat grid — same shape regardless of category */}
+        <div className="grid gap-2.5" style={{ gridTemplateColumns: 'repeat(auto-fill, 76px)' }}>
+          {(activeQuickCategory === 'All'
+            ? QUICK_LINK_GROUPS.flatMap(g => g.links)
+            : QUICK_LINK_GROUPS.find(g => g.title === activeQuickCategory)?.links ?? []
+          ).map(link => (
+            <a
+              key={link.name}
+              href={link.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={link.name}
+              className="group h-[76px] bg-g50 hover:bg-white border border-g100 hover:border-p400 hover:shadow-[0_4px_14px_-6px_rgba(123,63,184,0.35)] rounded-xl flex items-center justify-center transition"
+            >
+              <img
+                src={link.icon}
+                alt=""
+                loading="lazy"
+                className="w-9 h-9 object-contain transition group-hover:scale-110"
+                onError={(e) => { e.currentTarget.style.opacity = '0.35' }}
+              />
+            </a>
+          ))}
         </div>
-
-        {/* Tiles */}
-        {(() => {
-          const visible = activeQuickCategory === 'All'
-            ? QUICK_LINK_GROUPS
-            : QUICK_LINK_GROUPS.filter(g => g.title === activeQuickCategory)
-          const showLabels = activeQuickCategory === 'All'
-          return (
-            <div className={showLabels ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-5' : ''}>
-              {visible.map(group => (
-                <div key={group.title} className="min-w-0">
-                  {showLabels && (
-                    <div className="text-[11px] font-semibold text-g400 uppercase tracking-widest mb-2.5">
-                      {group.title}
-                    </div>
-                  )}
-                  <div className="flex flex-wrap gap-2">
-                    {group.links.map(link => (
-                      <a
-                        key={link.name}
-                        href={link.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        title={link.name}
-                        className="group w-14 h-14 bg-g50 hover:bg-p50 border border-g100 hover:border-p300 rounded-xl flex items-center justify-center transition shrink-0"
-                      >
-                        <img
-                          src={link.icon}
-                          alt=""
-                          loading="lazy"
-                          className="w-7 h-7 object-contain transition group-hover:scale-110"
-                          onError={(e) => { e.currentTarget.style.opacity = '0.35' }}
-                        />
-                      </a>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )
-        })()}
       </div>
 
       <div className="grid grid-cols-[1fr_340px] gap-6">

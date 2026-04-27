@@ -30,7 +30,65 @@ function currentEmployeeId() {
   return useAuthStore.getState().profile?.id || null
 }
 
+// Persist the live shift across page reloads.
+const SHIFT_KEY = 'mags:active-shift'
+function loadShift() {
+  try {
+    const raw = localStorage.getItem(SHIFT_KEY)
+    if (!raw) return { clockInAt: null, breakStartAt: null, totalBreakMs: 0 }
+    const parsed = JSON.parse(raw)
+    return {
+      clockInAt: parsed.clockInAt ?? null,
+      breakStartAt: parsed.breakStartAt ?? null,
+      totalBreakMs: parsed.totalBreakMs ?? 0,
+    }
+  } catch {
+    return { clockInAt: null, breakStartAt: null, totalBreakMs: 0 }
+  }
+}
+function saveShift(s) {
+  try {
+    localStorage.setItem(SHIFT_KEY, JSON.stringify({
+      clockInAt: s.clockInAt,
+      breakStartAt: s.breakStartAt,
+      totalBreakMs: s.totalBreakMs,
+    }))
+  } catch {}
+}
+
+const _initialShift = loadShift()
+
 export const useHRStore = create((set, get) => ({
+  // Live shift state — persisted to localStorage.
+  clockInAt:    _initialShift.clockInAt,
+  breakStartAt: _initialShift.breakStartAt,
+  totalBreakMs: _initialShift.totalBreakMs,
+
+  clockIn: () => {
+    set({ clockInAt: Date.now(), breakStartAt: null, totalBreakMs: 0 })
+    saveShift(get())
+  },
+  startBreak: () => {
+    if (!get().clockInAt || get().breakStartAt) return
+    set({ breakStartAt: Date.now() })
+    saveShift(get())
+  },
+  endBreak: () => {
+    const { breakStartAt, totalBreakMs } = get()
+    if (!breakStartAt) return
+    set({ totalBreakMs: totalBreakMs + (Date.now() - breakStartAt), breakStartAt: null })
+    saveShift(get())
+  },
+  clockOut: async () => {
+    const { clockInAt, breakStartAt, totalBreakMs } = get()
+    if (!clockInAt) return
+    const now = Date.now()
+    const finalBreak = breakStartAt ? totalBreakMs + (now - breakStartAt) : totalBreakMs
+    await get().addClockEntry(clockInAt, now, finalBreak)
+    set({ clockInAt: null, breakStartAt: null, totalBreakMs: 0 })
+    saveShift(get())
+  },
+
   history: [],
   leaveBalances: { annual: 0, sick: 0, public: 0 },
   shifts: [],

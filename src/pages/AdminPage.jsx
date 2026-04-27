@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, Fragment } from 'react'
 import { useLocation } from 'react-router-dom'
 import Sidebar from '../components/layout/Sidebar'
 import { supabase } from '../lib/supabase'
-import { Users, Building2, ShieldCheck, Settings, FileText, Plus, X, Search } from 'lucide-react'
+import { Users, Building2, ShieldCheck, Settings, FileText, Plus, X, Search, ChevronDown, ChevronUp, RefreshCw } from 'lucide-react'
+import JsonDiff from '../components/audit/JsonDiff'
+import RoleGuard from '../components/auth/RoleGuard'
 
 const ADMIN_SIDEBAR = [
   { text: 'Users & Roles', to: '/admin', end: true, icon: <Users size={16} /> },
@@ -251,63 +253,245 @@ function CompanyView() {
   )
 }
 
+const AUDIT_ACTIONS = ['create','update','delete','status_change','sign','upload','download']
+const AUDIT_TABLES  = [
+  'employees','contracts','employee_documents','issues',
+  'clearances','clearance_items','onboardings','onboarding_items',
+]
+
+const ACTION_CLS = {
+  create:        'bg-green-50 text-green-700 border-green-200',
+  update:        'bg-blue-50 text-blue-700 border-blue-200',
+  status_change: 'bg-purple-50 text-purple-700 border-purple-200',
+  delete:        'bg-rose-50 text-rose-700 border-rose-200',
+  sign:          'bg-p100 text-p700 border-p200',
+  upload:        'bg-amber-50 text-amber-700 border-amber-200',
+  download:      'bg-g50 text-g600 border-g200',
+}
+
+const RECORD_LINK = {
+  employees:           id => `/hr/directory/${id}`,
+  contracts:           id => `/hr/contracts/${id}`,
+  employee_documents:  id => `/hr/documents/${id}`,
+  issues:              id => `/hr/issues/${id}`,
+  clearances:          id => `/hr/clearances/${id}`,
+  onboardings:         id => `/hr/onboardings/${id}`,
+}
+
 function AuditView() {
+  return (
+    <RoleGuard roles={['admin']}>
+      <AuditInner />
+    </RoleGuard>
+  )
+}
+
+function AuditInner() {
   const [logs, setLogs] = useState([])
+  const [employees, setEmployees] = useState([])
   const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
+  const [err, setErr] = useState(null)
+
   const [tableFilter, setTableFilter] = useState('')
   const [actionFilter, setActionFilter] = useState('')
+  const [actorFilter, setActorFilter] = useState('')
+  const [recordSearch, setRecordSearch] = useState('')
+  const [from, setFrom] = useState('')
+  const [to, setTo]   = useState('')
+  const [expanded, setExpanded] = useState(new Set())
 
-  useEffect(() => { load() }, [tableFilter, actionFilter])
+  useEffect(() => { load(true) }, [tableFilter, actionFilter, actorFilter, from, to])
 
-  async function load() {
-    setLoading(true)
+  async function load(initial = false) {
+    if (initial) setLoading(true); else setRefreshing(true)
+    setErr(null)
     try {
-      let q = supabase.from('audit_log')
-        .select('*, profiles:user_id(full_name, email)')
+      let q = supabase
+        .from('audit_logs')
+        .select(`
+          id, action, table_name, record_id, old_values, new_values, created_at,
+          actor:actor_id ( id, first_name, last_name, photo_url, email, job_title )
+        `)
         .order('created_at', { ascending: false })
-        .limit(100)
-      if (tableFilter) q = q.eq('table_name', tableFilter)
-      if (actionFilter) q = q.eq('action', actionFilter)
+        .limit(200)
+
+      if (tableFilter)  q = q.eq('table_name', tableFilter)
+      if (actionFilter) q = q.eq('action',     actionFilter)
+      if (actorFilter)  q = q.eq('actor_id',   actorFilter)
+      if (from)         q = q.gte('created_at', new Date(from).toISOString())
+      if (to)           q = q.lte('created_at', new Date(to + 'T23:59:59').toISOString())
+
       const { data, error } = await q
       if (error) throw error
       setLogs(data || [])
-    } catch (err) {
-      console.error(err); setLogs([])
-    } finally { setLoading(false) }
+    } catch (e) {
+      setErr(e.message)
+      setLogs([])
+    } finally {
+      setLoading(false); setRefreshing(false)
+    }
   }
 
-  const tables = Array.from(new Set(logs.map(l => l.table_name).filter(Boolean)))
+  useEffect(() => {
+    supabase.from('employees')
+      .select('id, first_name, last_name, role')
+      .in('role', ['admin','manager'])
+      .order('first_name')
+      .then(({ data }) => setEmployees(data || []))
+  }, [])
+
+  function toggleRow(id) {
+    setExpanded(s => {
+      const n = new Set(s)
+      if (n.has(id)) n.delete(id); else n.add(id)
+      return n
+    })
+  }
+
+  const filtered = logs.filter(l => {
+    if (!recordSearch.trim()) return true
+    const q = recordSearch.trim().toLowerCase()
+    return (l.record_id || '').toLowerCase().includes(q)
+  })
 
   return (
     <div>
-      <h1 className="text-2xl font-semibold text-p900 tracking-tight mb-1">Audit Log</h1>
-      <p className="text-sm text-g600 mb-6">{logs.length} recent event{logs.length !== 1 ? 's' : ''}</p>
-      <div className="flex gap-2 mb-5">
-        <select value={tableFilter} onChange={e => setTableFilter(e.target.value)} className="px-3 py-2 border-[1.5px] border-g200 rounded-lg text-sm outline-none focus:border-p400 bg-white cursor-pointer">
-          <option value="">All tables</option>
-          {tables.map(t => <option key={t} value={t}>{t}</option>)}
-        </select>
-        <select value={actionFilter} onChange={e => setActionFilter(e.target.value)} className="px-3 py-2 border-[1.5px] border-g200 rounded-lg text-sm outline-none focus:border-p400 bg-white cursor-pointer">
-          <option value="">All actions</option>
-          {['create', 'update', 'delete', 'login', 'logout', 'export', 'import'].map(a => <option key={a} value={a}>{a}</option>)}
-        </select>
+      <div className="flex justify-between items-start mb-1">
+        <h1 className="text-2xl font-semibold text-p900 tracking-tight">Audit Log</h1>
+        <button onClick={() => load(false)} disabled={refreshing}
+          className="px-3 py-1.5 border-[1.5px] border-g200 bg-white text-g700 rounded-lg text-xs font-medium hover:border-p400 transition cursor-pointer flex items-center gap-1.5 disabled:opacity-50">
+          <RefreshCw size={12} className={refreshing ? 'animate-spin' : ''} /> Refresh
+        </button>
       </div>
+      <p className="text-sm text-g600 mb-6">
+        {filtered.length}{filtered.length === 200 ? '+' : ''} event{filtered.length !== 1 ? 's' : ''} captured by triggers on the HR system tables.
+      </p>
+
+      {err && (
+        <div className="mb-4 px-4 py-3 bg-rose-50 border border-rose-200 rounded-xl text-sm text-rose-700">{err}</div>
+      )}
+
+      {/* Filters */}
+      <div className="flex flex-wrap gap-2 mb-5 items-center">
+        <div className="relative">
+          <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-g400" />
+          <input value={recordSearch} onChange={e => setRecordSearch(e.target.value)} placeholder="Record ID…"
+            className="pl-9 pr-3 py-2 border-[1.5px] border-g200 rounded-lg text-sm bg-white text-p900 outline-none w-[220px] focus:border-p400 placeholder:text-g400" />
+        </div>
+        <select value={tableFilter} onChange={e => setTableFilter(e.target.value)}
+          className="px-3 py-2 border-[1.5px] border-g200 rounded-lg text-sm bg-white outline-none cursor-pointer focus:border-p400">
+          <option value="">All tables</option>
+          {AUDIT_TABLES.map(t => <option key={t} value={t}>{t}</option>)}
+        </select>
+        <select value={actionFilter} onChange={e => setActionFilter(e.target.value)}
+          className="px-3 py-2 border-[1.5px] border-g200 rounded-lg text-sm bg-white outline-none cursor-pointer focus:border-p400">
+          <option value="">All actions</option>
+          {AUDIT_ACTIONS.map(a => <option key={a} value={a}>{a}</option>)}
+        </select>
+        <select value={actorFilter} onChange={e => setActorFilter(e.target.value)}
+          className="px-3 py-2 border-[1.5px] border-g200 rounded-lg text-sm bg-white outline-none cursor-pointer focus:border-p400 max-w-[220px]">
+          <option value="">All actors</option>
+          {employees.map(e => (
+            <option key={e.id} value={e.id}>{`${e.first_name || ''} ${e.last_name || ''}`.trim()}</option>
+          ))}
+        </select>
+        <input type="date" value={from} onChange={e => setFrom(e.target.value)}
+          className="px-3 py-2 border-[1.5px] border-g200 rounded-lg text-sm bg-white outline-none focus:border-p400" />
+        <span className="text-xs text-g400">to</span>
+        <input type="date" value={to} onChange={e => setTo(e.target.value)}
+          className="px-3 py-2 border-[1.5px] border-g200 rounded-lg text-sm bg-white outline-none focus:border-p400" />
+        {(tableFilter || actionFilter || actorFilter || from || to || recordSearch) && (
+          <button onClick={() => { setTableFilter(''); setActionFilter(''); setActorFilter(''); setFrom(''); setTo(''); setRecordSearch('') }}
+            className="text-xs text-p600 hover:text-p700 cursor-pointer ml-1">Clear</button>
+        )}
+      </div>
+
       <div className="bg-white border-[1.5px] border-g100 rounded-2xl overflow-hidden">
-        <table className="w-full border-collapse">
-          <thead><tr className="border-b border-g100 bg-g50">
-            {['Time', 'User', 'Action', 'Table', 'Record'].map(h => <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-g400 uppercase tracking-wider">{h}</th>)}
-          </tr></thead>
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-g100 bg-g50">
+              <th className="px-4 py-3 text-left text-[11px] uppercase tracking-wider text-g500 font-semibold">When</th>
+              <th className="px-4 py-3 text-left text-[11px] uppercase tracking-wider text-g500 font-semibold">Actor</th>
+              <th className="px-4 py-3 text-left text-[11px] uppercase tracking-wider text-g500 font-semibold">Action</th>
+              <th className="px-4 py-3 text-left text-[11px] uppercase tracking-wider text-g500 font-semibold">Table</th>
+              <th className="px-4 py-3 text-left text-[11px] uppercase tracking-wider text-g500 font-semibold">Record</th>
+              <th className="px-4 py-3 text-left text-[11px] uppercase tracking-wider text-g500 font-semibold w-12"></th>
+            </tr>
+          </thead>
           <tbody>
-            {logs.map(l => (
-              <tr key={l.id} className="border-b border-g100 last:border-0">
-                <td className="px-4 py-3 text-xs text-g400">{new Date(l.created_at).toLocaleString('en-GB')}</td>
-                <td className="px-4 py-3 text-sm font-medium">{l.profiles?.full_name || l.profiles?.email || '—'}</td>
-                <td className="px-4 py-3"><span className="text-xs font-medium px-2 py-0.5 rounded-full bg-p100 text-p700 capitalize">{l.action}</span></td>
-                <td className="px-4 py-3 text-sm text-g600">{l.table_name || '—'}</td>
-                <td className="px-4 py-3 text-xs text-g400 truncate max-w-[240px]">{l.record_id ? String(l.record_id).slice(0, 8) + '…' : '—'}</td>
-              </tr>
-            ))}
-            {!loading && logs.length === 0 && <tr><td colSpan={5} className="px-4 py-12 text-center text-g400">No audit entries match the filter.</td></tr>}
+            {loading ? (
+              <tr><td colSpan={6} className="px-4 py-12 text-center text-g400">Loading…</td></tr>
+            ) : filtered.length === 0 ? (
+              <tr><td colSpan={6} className="px-4 py-12 text-center text-g400">
+                {logs.length === 0 ? 'No audit entries yet — this fills up as people interact with HR records.' : 'No matches for the current filters.'}
+              </td></tr>
+            ) : filtered.map(l => {
+              const open = expanded.has(l.id)
+              const actor = l.actor
+              const actorName = actor ? `${actor.first_name || ''} ${actor.last_name || ''}`.trim() : null
+              const link = RECORD_LINK[l.table_name]?.(l.record_id)
+              return (
+                <Fragment key={l.id}>
+                  <tr onClick={() => toggleRow(l.id)} className="border-b border-g100 last:border-0 hover:bg-p50/40 cursor-pointer transition">
+                    <td className="px-4 py-3 text-xs text-g500 whitespace-nowrap">
+                      {new Date(l.created_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                    </td>
+                    <td className="px-4 py-3">
+                      {actor ? (
+                        <div className="flex items-center gap-2 min-w-0">
+                          {actor.photo_url
+                            ? <img src={actor.photo_url} alt="" className="w-7 h-7 rounded-full object-cover" />
+                            : <div className="w-7 h-7 rounded-full bg-p400 text-white flex items-center justify-center text-[10px] font-semibold shrink-0">
+                                {((actor.first_name?.[0] || '') + (actor.last_name?.[0] || '')).toUpperCase() || '??'}
+                              </div>}
+                          <span className="text-sm text-p900 truncate">{actorName}</span>
+                        </div>
+                      ) : <span className="text-xs text-g400 italic">system</span>}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium border ${ACTION_CLS[l.action] || 'bg-g50 text-g600 border-g200'}`}>
+                        {l.action}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-xs font-mono text-g600">{l.table_name}</td>
+                    <td className="px-4 py-3 text-xs">
+                      {link ? (
+                        <a href={link} onClick={e => e.stopPropagation()} className="font-mono text-p600 hover:underline">
+                          {l.record_id ? String(l.record_id).slice(0, 8) : '—'}
+                        </a>
+                      ) : (
+                        <span className="font-mono text-g500">{l.record_id ? String(l.record_id).slice(0, 8) : '—'}</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-g400">
+                      {open ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                    </td>
+                  </tr>
+                  {open && (
+                    <tr className="border-b border-g100">
+                      <td colSpan={6} className="bg-g50 px-6 py-4">
+                        <div className="grid grid-cols-3 gap-4 text-xs mb-3">
+                          <div>
+                            <div className="text-[10px] uppercase tracking-wider text-g400 font-semibold mb-1">Full timestamp</div>
+                            <div className="text-p900 font-mono">{new Date(l.created_at).toISOString()}</div>
+                          </div>
+                          <div>
+                            <div className="text-[10px] uppercase tracking-wider text-g400 font-semibold mb-1">Record ID</div>
+                            <div className="text-p900 font-mono break-all">{l.record_id || '—'}</div>
+                          </div>
+                          <div>
+                            <div className="text-[10px] uppercase tracking-wider text-g400 font-semibold mb-1">Actor email</div>
+                            <div className="text-p900">{actor?.email || <span className="italic text-g400">—</span>}</div>
+                          </div>
+                        </div>
+                        <JsonDiff oldValues={l.old_values} newValues={l.new_values} />
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              )
+            })}
           </tbody>
         </table>
       </div>
